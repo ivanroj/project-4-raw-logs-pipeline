@@ -68,7 +68,7 @@ start_anvil() {
 echo "[pipeline] contract $CONTRACT, blocks $FROM_BLOCK..$TO_BLOCK"
 if cast chain-id --rpc-url "$LOCAL_RPC" > /dev/null 2>&1; then
   fork_is_usable ||
-    die "the node at $LOCAL_RPC is not a usable fork (other chain, lower block or no history): stop it or change ANVIL_PORT"
+    die "node at $LOCAL_RPC is not a usable fork (wrong chain, low block or no history): stop it or change ANVIL_PORT"
   echo "[pipeline] using the fork that already runs at $LOCAL_RPC, it is left running"
 else
   for upstream in "$SEPOLIA_RPC_URL" "${SEPOLIA_RPC_URL_FALLBACK:-}"; do

@@ -17,7 +17,7 @@ mkdir -p "$DATA_DIR" "$ROOT/.tmp"
 trap 'rm -f "$PART"' EXIT
 
 chain_id="$(cast chain-id --rpc-url "$LOCAL_RPC" 2> /dev/null)" ||
-  die "no node answers at $LOCAL_RPC: start the Anvil fork (see README) or run scripts/run_pipeline.sh, which starts it itself"
+  die "no node answers at $LOCAL_RPC: start the Anvil fork (see README) or run scripts/run_pipeline.sh"
 [ "$chain_id" = "$CHAIN_ID" ] || die "node at $LOCAL_RPC has chain id $chain_id, expected $CHAIN_ID"
 head_block="$(cast block-number --rpc-url "$LOCAL_RPC")"
 [ "$head_block" -ge "$TO_BLOCK" ] ||

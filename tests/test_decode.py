@@ -252,7 +252,8 @@ class StrictShapeTest(unittest.TestCase):
         self.assert_rejected(changed(TRANSFER, topics=TRANSFER["topics"][:2]), "the log has 1 topics")
 
     def test_extra_topic(self):
-        self.assert_rejected(changed(DEPOSIT, topics=DEPOSIT["topics"] + TRANSFER["topics"][1:2]), "the log has 2 topics")
+        topics = DEPOSIT["topics"] + TRANSFER["topics"][1:2]
+        self.assert_rejected(changed(DEPOSIT, topics=topics), "the log has 2 topics")
 
     def test_wrong_data_length(self):
         self.assert_rejected(changed(TRANSFER, data="0x"), "data must be 32 bytes long, got 0")
@@ -348,7 +349,8 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(summary["totals"]["unique_addresses"], 6)
         self.assertEqual(summary["first_log"]["block"], 12220015)
         self.assertEqual(summary["last_log"]["log_index"], 416)
-        self.assertEqual([item["event"] for item in summary["events"]], ["Approval", "Deposit", "Transfer", "Withdrawal"])
+        names = [item["event"] for item in summary["events"]]
+        self.assertEqual(names, ["Approval", "Deposit", "Transfer", "Withdrawal"])
 
     def test_address_in_both_places_counts_once(self):
         sender = TRANSFER["topics"][1]
@@ -387,6 +389,12 @@ class ConfigTest(unittest.TestCase):
         self.assertNotIn("UNRELATED", config)
         self.assertLessEqual(set(decode.CONFIG_KEYS), set(config))
 
+    def test_bad_values_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "TO_BLOCK must be a whole number"):
+            decode.load_config(environ={"TO_BLOCK": "latest"})
+        with self.assertRaisesRegex(ValueError, "not an address"):
+            decode.load_config(environ={"CONTRACT": "0x123"})
+
 
 class CommittedDataTest(unittest.TestCase):
     """decoded.csv and summary.json in the data folder are what the code makes of raw_logs.json."""
@@ -394,7 +402,8 @@ class CommittedDataTest(unittest.TestCase):
     def test_outputs_match_raw_logs(self):
         config = decode.load_config(environ={})
         data_dir = ROOT / config["DATA_DIR"]
-        raw_path, csv_path, summary_path = (data_dir / name for name in ("raw_logs.json", "decoded.csv", "summary.json"))
+        names = ("raw_logs.json", "decoded.csv", "summary.json")
+        raw_path, csv_path, summary_path = (data_dir / name for name in names)
         if not (raw_path.exists() and csv_path.exists() and summary_path.exists()):
             self.skipTest("the data folder is not complete")
         summary_bytes = summary_path.read_bytes()

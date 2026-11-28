@@ -23,11 +23,8 @@ from pathlib import Path
 from keccak import keccak256
 
 ROOT = Path(__file__).resolve().parent.parent
-CONFIG_KEYS = (
-    "SEPOLIA_RPC_URL", "SEPOLIA_RPC_URL_FALLBACK", "CHAIN_ID", "FORK_BLOCK", "ANVIL_PORT",
-    "CONTRACT", "FROM_BLOCK", "TO_BLOCK", "QUERY_SIZE",
-    "ABI_FILE", "TOKEN_DECIMALS", "FROM_PARAMS", "TO_PARAMS", "AMOUNT_PARAMS", "DATA_DIR",
-)
+INTEGER_KEYS = ("CHAIN_ID", "ANVIL_PORT", "FROM_BLOCK", "TO_BLOCK", "TOKEN_DECIMALS")
+CONFIG_KEYS = INTEGER_KEYS + ("CONTRACT", "ABI_FILE", "FROM_PARAMS", "TO_PARAMS", "AMOUNT_PARAMS", "DATA_DIR")
 CSV_COLUMNS = ("block", "timestamp_utc", "tx_hash", "log_index", "event", "from", "to", "amount_raw", "amount")
 MAX_UINT256 = 2**256 - 1
 HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
@@ -49,7 +46,10 @@ class UnknownEventError(DecodeError):
 
 
 def load_config(environ=None):
-    """Returns the parameters as strings: environment > config.local.env > config.env."""
+    """Returns the parameters as strings: environment > config.local.env > config.env.
+
+    Checks the ones the Python scripts read (CONFIG_KEYS); the rest belong to the bash scripts.
+    """
     environ = os.environ if environ is None else environ
     config = {}
     for name in ("config.env", "config.local.env"):
@@ -68,6 +68,10 @@ def load_config(environ=None):
     missing = [key for key in CONFIG_KEYS if key not in config]
     if missing:
         raise ValueError(f"missing in config.env: {', '.join(missing)}")
+    for key in INTEGER_KEYS:
+        if not config[key].isdigit():
+            raise ValueError(f"{key} must be a whole number, got {config[key]!r}")
+    to_checksum_address(config["CONTRACT"])
     return config
 
 
@@ -163,7 +167,8 @@ def single_word(value, what):
 
 
 def hex_to_int(value, what):
-    if not isinstance(value, str) or not value.startswith("0x") or not HEX_DIGITS.issuperset(value[2:]) or len(value) < 3:
+    is_hex = isinstance(value, str) and value.startswith("0x") and len(value) > 2 and HEX_DIGITS.issuperset(value[2:])
+    if not is_hex:
         raise DecodeError(f"{what} is not a hex number: {value!r}")
     return int(value, 16)
 

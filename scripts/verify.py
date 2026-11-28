@@ -179,7 +179,8 @@ def check_against_cast(cast, events, raw_logs, rows):
             )
         ok = topic0_ok and matched == len(keys)
         all_ok = all_ok and ok
-        print(f"{PAD}{event['name']}: topic0 {verdict(topic0_ok)}, {matched} of {len(keys)} sampled logs match  {verdict(ok)}")
+        summary = f"topic0 {verdict(topic0_ok)}, {matched} of {len(keys)} sampled logs match"
+        print(f"{PAD}{event['name']}: {summary}  {verdict(ok)}")
     return all_ok
 
 
