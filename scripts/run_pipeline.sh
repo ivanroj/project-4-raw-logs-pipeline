@@ -26,13 +26,6 @@ stop_anvil() {
 }
 trap stop_anvil EXIT
 
-# Host name of an RPC URL: a URL may carry an API key and is never printed whole.
-rpc_host() {
-  local rest="${1#*://}"
-  rest="${rest%%/*}"
-  echo "${rest##*@}"
-}
-
 # A fork is usable when it is on the right chain, has reached TO_BLOCK and its
 # upstream RPC still serves the state before the range, which verify.py reads.
 fork_is_usable() {
@@ -81,7 +74,7 @@ else
     die "Anvil did not start: free the port or change ANVIL_PORT, or put a working RPC into SEPOLIA_RPC_URL"
 fi
 
-bash scripts/fetch_logs.sh
+"$BASH" scripts/fetch_logs.sh
 "$PYTHON" scripts/decode.py
 "$PYTHON" scripts/verify.py
 stop_anvil

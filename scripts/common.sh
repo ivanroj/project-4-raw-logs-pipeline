@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared helpers for fetch_logs.sh and run_pipeline.sh. Sourced, not executed.
+# Shared helpers of the bash scripts. Sourced, not executed.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -40,6 +40,13 @@ check_config() {
   [ "$TO_BLOCK" -le "$FORK_BLOCK" ] ||
     die "TO_BLOCK ($TO_BLOCK) is above FORK_BLOCK ($FORK_BLOCK): the fork has no such blocks"
   LOCAL_RPC="http://127.0.0.1:$ANVIL_PORT"
+}
+
+# Host name of an RPC URL: a URL may carry an API key and is never printed whole.
+rpc_host() {
+  local rest="${1#*://}"
+  rest="${rest%%/*}"
+  echo "${rest##*@}"
 }
 
 # Foundry installs itself into ~/.foundry/bin, which non-interactive shells
