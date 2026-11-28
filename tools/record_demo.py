@@ -66,9 +66,10 @@ MARKERS = [
     ("[report]", "report.py собирает дашборд docs/index.html"),
     ("[pipeline] done", "Готово: код возврата 0, все проверки сошлись"),
 ]
-# (section of the page, seconds, caption, which screenshot: 0 as opened, 1 after three clicks)
+# (id of a section or of a block of the page, seconds, caption, which screenshot: 0 as opened, 1 after three clicks)
 TOUR = [
-    ("overview", 4.4, "Дашборд: один лог по байтам и то, что получил из него декодер", 0),
+    ("overview", 2.6, "Дашборд открыт: на первом экране один лог по байтам", 0),
+    ("strip", 4.4, "Слова по 32 байта, под каждым — что получил из него декодер", 0),
     ("events", 3.4, "События по типам и активность по часам", 0),
     ("addresses", 3.2, "Самые активные адреса: кто это и в каких событиях участвует", 0),
     ("flows", 3.0, "Кто кому переводит токены", 0),
@@ -83,7 +84,8 @@ CLICKS = (
     "document.querySelectorAll('#breakers button')[1].click();"
 )
 POSITIONS = (
-    "document.title = JSON.stringify(Object.fromEntries([...document.querySelectorAll('main section, #inspect')]"
+    "document.title = JSON.stringify(Object.fromEntries("
+    "[...document.querySelectorAll('main section, #inspect, #strip')]"
     ".map((node) => [node.id, Math.round(node.getBoundingClientRect().top)])));"
 )
 # The window of the screenshot is as tall as the whole page, so the page cannot tell which section is on the
