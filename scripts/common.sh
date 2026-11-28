@@ -35,6 +35,7 @@ check_config() {
   [ -n "${SEPOLIA_RPC_URL:-}" ] || die "SEPOLIA_RPC_URL is empty"
   [ -n "${DATA_DIR:-}" ] || die "DATA_DIR is empty"
   [ "$QUERY_SIZE" -ge 1 ] || die "QUERY_SIZE must be at least 1"
+  [ "$FROM_BLOCK" -ge 1 ] || die "FROM_BLOCK must be at least 1: verify.py reads the state of the block before it"
   [ "$FROM_BLOCK" -le "$TO_BLOCK" ] || die "FROM_BLOCK ($FROM_BLOCK) is above TO_BLOCK ($TO_BLOCK)"
   [ "$TO_BLOCK" -le "$FORK_BLOCK" ] ||
     die "TO_BLOCK ($TO_BLOCK) is above FORK_BLOCK ($FORK_BLOCK): the fork has no such blocks"

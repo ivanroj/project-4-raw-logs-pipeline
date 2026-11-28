@@ -109,9 +109,10 @@ def check_token_balances(cast, config, rows):
     contract = config["CONTRACT"]
     before, after = int(config["FROM_BLOCK"]) - 1, int(config["TO_BLOCK"])
     moving = [row for row in rows if row["event"] in ("Transfer", "Deposit", "Withdrawal")]
-    print(f"[verify] 2/3 balanceOf of the {TOP_ADDRESSES} most active addresses, blocks {before} -> {after}, wei")
+    top = count_addresses(rows)[:TOP_ADDRESSES]
+    print(f"[verify] 2/3 balanceOf of the {len(top)} most active addresses, blocks {before} -> {after}, wei")
     all_ok = True
-    for address, logs in count_addresses(rows)[:TOP_ADDRESSES]:
+    for address, logs in top:
         received = sum(row["amount_raw"] for row in moving if row["to"] == address)
         sent = sum(row["amount_raw"] for row in moving if row["from"] == address)
         balance_before = cast.balance_of(contract, address, before)
