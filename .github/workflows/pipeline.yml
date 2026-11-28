@@ -1,0 +1,60 @@
+name: pipeline
+
+# The whole pipeline against the public Sepolia RPC: Anvil fork, cast logs,
+# decoding, verification. Afterwards the working tree must be clean, which
+# proves that a run on a fresh machine reproduces the committed files byte
+# for byte. Runs only when something that affects the result changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "abi/**"
+      - "data/**"
+      - "docs/**"
+      - "config.env"
+      - "foundry.toml"
+      - ".gitattributes"
+      - ".github/workflows/pipeline.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, bash: bash}
+          - {os: windows-latest, bash: bash}
+          # /bin/bash on macOS is the old 3.2: the scripts must work with it too.
+          - {os: macos-latest, bash: /bin/bash}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          # The version the committed data was produced with.
+          version: v1.10.1
+          cache: false
+      - name: Check the environment and both RPC endpoints
+        run: ${{ matrix.bash }} scripts/check_env.sh
+      - name: Run the pipeline
+        run: ${{ matrix.bash }} scripts/run_pipeline.sh
+      - name: Outputs are byte-identical to the committed ones
+        run: |
+          git status --short
+          test -z "$(git status --porcelain)"
