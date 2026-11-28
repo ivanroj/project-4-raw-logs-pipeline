@@ -298,6 +298,23 @@ class StrictShapeTest(unittest.TestCase):
         del log["data"]
         self.assert_rejected(log, "field 'data' is missing")
 
+    def test_value_wider_than_its_type(self):
+        abi = event_abi("Deposit", [
+            {"name": "dst", "type": "address", "indexed": True},
+            {"name": "wad", "type": "uint8", "indexed": False},
+        ])
+        events = load_abi(abi)
+        topic0 = next(iter(events))
+        small = changed(DEPOSIT, topics=[topic0, DEPOSIT["topics"][1]], data="0x" + "0" * 62 + "ff")
+        self.assertEqual(decode.decode_logs([small], events, CONFIG)[0]["amount_raw"], 255)
+        with self.assertRaisesRegex(decode.DecodeError, "does not fit into uint8"):
+            decode.decode_logs([changed(small, data="0x" + "0" * 61 + "100")], events, CONFIG)
+
+    def test_block_number_and_log_index_must_be_hex(self):
+        self.assert_rejected(changed(TRANSFER, blockNumber="12220015"), "blockNumber is not a hex number")
+        self.assert_rejected(changed(TRANSFER, logIndex="0xzz"), "logIndex is not a hex number")
+        self.assert_rejected(changed(TRANSFER, blockTimestamp="0x"), "blockTimestamp is not a hex number")
+
     def test_removed_log(self):
         self.assert_rejected(changed(TRANSFER, removed=True), "removed")
 

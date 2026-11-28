@@ -3,6 +3,7 @@
     python -m unittest discover -s tests
 """
 
+import hashlib
 import json
 import sys
 import tempfile
@@ -39,6 +40,22 @@ class HelpersTest(unittest.TestCase):
         names = {"chart_events", "chart_hours", "chart_top_addresses", "chart_flows", "dataset", "data_json"}
         names.update(report.PARTS)
         report.render(template, {name: "" for name in names})
+
+
+class VerificationFreshnessTest(unittest.TestCase):
+    """The dashboard shows the checks only if they were run against the table that is in the folder now."""
+
+    def test_stale_results_are_not_shown(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "decoded.csv").write_bytes(b"the table that was verified")
+            self.assertIsNone(report.load_verification(folder))
+            digest = hashlib.sha256((folder / "decoded.csv").read_bytes()).hexdigest()
+            results = json.dumps({"decoded_csv_sha256": digest, "ok": True})
+            (folder / "verify.json").write_text(results, encoding="utf-8")
+            self.assertEqual(report.load_verification(folder)["ok"], True)
+            (folder / "decoded.csv").write_bytes(b"the table after another run")
+            self.assertIsNone(report.load_verification(folder))
 
 
 class PublishRuleTest(unittest.TestCase):
