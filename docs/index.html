@@ -5,7 +5,7 @@
 <html lang="ru" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4ksSpAnkGIowBJUcrJlB5GTme7MBGBzgqdueGmTLSt8=' 'sha256-AwET271Zd0xFMy4hTSELV1FBQ0GilCY1i+xcxD+tbSA=' 'sha256-O3qU0bqqyhCywCZsf04AGMFD6fDcrQmRfHomh9Yfj/Q='; style-src 'sha256-XhF9AHFvoFs14wbLUNovS+0EHUAecfptmwfAhQCan74=' 'sha256-Z239/lj2kki3ZPUdPl1NZ+chZgGsMLAhTIN6NwtxZCE='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4ksSpAnkGIowBJUcrJlB5GTme7MBGBzgqdueGmTLSt8=' 'sha256-HuW1XEWfHXGOQ5EoKJDTtGtYYtPWp5aGKFmq1/iGmdk=' 'sha256-O3qU0bqqyhCywCZsf04AGMFD6fDcrQmRfHomh9Yfj/Q='; style-src 'sha256-XhF9AHFvoFs14wbLUNovS+0EHUAecfptmwfAhQCan74=' 'sha256-sNehQpb+jN3UPDT7m7lERpQhU/iqMhQyXv96Dps4XnE='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0f2747">
 <title>Пайплайн сырых event-логов: дашборд</title>
@@ -70,7 +70,7 @@ a, button, input, textarea, [tabindex] { touch-action: manipulation; }
 }
 .top nav a { color: var(--muted); padding: 6px 10px; white-space: nowrap; font-size: 15px; text-decoration: none; }
 .top nav a:hover { color: var(--text); }
-.top nav a.on { color: var(--text); box-shadow: inset 0 -2px var(--mark); }
+.top nav a[aria-current] { color: var(--text); box-shadow: inset 0 -2px var(--mark); }
 button {
   font: inherit; font-size: 15px; color: var(--text); background: transparent; border: 1px solid var(--line);
   border-radius: 3px; padding: 6px 12px; cursor: pointer;
@@ -1180,11 +1180,19 @@ function setupChrome() {
     paint();
   });
   paint();
-  const links = [...document.querySelectorAll("#nav a")];
+  // The link of the section on the screen is marked and, when the list of sections does not fit, moved into view.
+  const nav = $("nav"), links = [...nav.querySelectorAll("a")];
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
-      for (const link of links) link.classList.toggle("on", link.getAttribute("href") === "#" + entry.target.id);
+      for (const link of links) {
+        if (link.getAttribute("href") !== "#" + entry.target.id) {
+          link.removeAttribute("aria-current");
+          continue;
+        }
+        link.setAttribute("aria-current", "location");
+        nav.scrollLeft = link.offsetLeft - nav.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+      }
     }
   }, {rootMargin: "-40% 0px -55% 0px"});
   for (const section of document.querySelectorAll("main section")) observer.observe(section);

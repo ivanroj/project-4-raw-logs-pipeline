@@ -92,7 +92,7 @@ POSITIONS = (
 # screen. The picture shows its top, where the first section is the current one.
 FIRST_SECTION = (
     "setTimeout(() => document.querySelectorAll('#nav a')"
-    ".forEach((link, index) => link.classList.toggle('on', index === 0)), 1000);"
+    ".forEach((link, index) => link.toggleAttribute('aria-current', index === 0)), 1000);"
 )
 
 

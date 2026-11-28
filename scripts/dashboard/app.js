@@ -607,11 +607,19 @@ function setupChrome() {
     paint();
   });
   paint();
-  const links = [...document.querySelectorAll("#nav a")];
+  // The link of the section on the screen is marked and, when the list of sections does not fit, moved into view.
+  const nav = $("nav"), links = [...nav.querySelectorAll("a")];
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
-      for (const link of links) link.classList.toggle("on", link.getAttribute("href") === "#" + entry.target.id);
+      for (const link of links) {
+        if (link.getAttribute("href") !== "#" + entry.target.id) {
+          link.removeAttribute("aria-current");
+          continue;
+        }
+        link.setAttribute("aria-current", "location");
+        nav.scrollLeft = link.offsetLeft - nav.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+      }
     }
   }, {rootMargin: "-40% 0px -55% 0px"});
   for (const section of document.querySelectorAll("main section")) observer.observe(section);
