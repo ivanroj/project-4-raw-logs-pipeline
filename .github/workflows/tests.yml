@@ -19,13 +19,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-latest, python: "3.8"}
+          # The oldest supported Python is no longer built for the newest Ubuntu image.
+          - {os: ubuntu-24.04, python: "3.8"}
           - {os: ubuntu-latest, python: "3.10"}
           - {os: ubuntu-latest, python: "3.12"}
-          - {os: ubuntu-latest, python: "3.14"}
+          - {os: ubuntu-latest, python: "3.15"}
           - {os: windows-latest, python: "3.10"}
-          - {os: windows-latest, python: "3.14"}
-          - {os: macos-latest, python: "3.12"}
+          - {os: windows-latest, python: "3.15"}
+          - {os: macos-latest, python: "3.13"}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
