@@ -1,0 +1,159 @@
+{
+  "parameters": {
+    "chain_id": 11155111,
+    "contract": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
+    "from_block": 12220000,
+    "to_block": 12224999,
+    "abi_file": "abi/weth9.events.json",
+    "token_decimals": 18
+  },
+  "decoded_csv_sha256": "335dce70e65f32f4508b08a61368156e5a702c38fae281b8f7eaf1d674605455",
+  "block_before": 12219999,
+  "block_after": 12224999,
+  "eth_balance": {
+    "balance_before": "192553343483130442424245",
+    "balance_after": "192586882810958134378510",
+    "change": "33539327827691954265",
+    "deposit_minus_withdrawal": "33539327827691954265",
+    "ok": true
+  },
+  "token_balances": [
+    {
+      "address": "0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E",
+      "kind": "contract",
+      "logs": 888,
+      "balance_before": "0",
+      "balance_after": "0",
+      "change": "0",
+      "change_from_logs": "0",
+      "ok": true
+    },
+    {
+      "address": "0x24a8bD32ee1bCfc6302407Bf46c5DF15DbD9a412",
+      "kind": "contract",
+      "logs": 496,
+      "balance_before": "204200000000000000",
+      "balance_after": "218000000000000000",
+      "change": "13800000000000000",
+      "change_from_logs": "13800000000000000",
+      "ok": true
+    },
+    {
+      "address": "0xC9970147ebF1C6e2cB3369BBf413F740ce474457",
+      "kind": "EOA",
+      "logs": 496,
+      "balance_before": "15000000000000000",
+      "balance_after": "1200000000000000",
+      "change": "-13800000000000000",
+      "change_from_logs": "-13800000000000000",
+      "ok": true
+    },
+    {
+      "address": "0x2020a21b3cfCBf076516b5499A34734c71f71598",
+      "kind": "EOA+7702",
+      "logs": 371,
+      "balance_before": "174764756894149630",
+      "balance_after": "145050953560336225",
+      "change": "-29713803333813405",
+      "change_from_logs": "-29713803333813405",
+      "ok": true
+    },
+    {
+      "address": "0x0A9d310d6f39b9f17fd8337f898C7fF77efa6a62",
+      "kind": "contract",
+      "logs": 335,
+      "balance_before": "21571159675264014",
+      "balance_after": "34505672901847161",
+      "change": "12934513226583147",
+      "change_from_logs": "12934513226583147",
+      "ok": true
+    },
+    {
+      "address": "0xeE567Fe1712Faf6149d80dA1E6934E354124CfE3",
+      "kind": "contract",
+      "logs": 234,
+      "balance_before": "0",
+      "balance_after": "0",
+      "change": "0",
+      "change_from_logs": "0",
+      "ok": true
+    },
+    {
+      "address": "0x3289680dD4d6C10bb19b899729cda5eEF58AEfF1",
+      "kind": "contract",
+      "logs": 174,
+      "balance_before": "102435470762382450649",
+      "balance_after": "104623651765291209798",
+      "change": "2188181002908759149",
+      "change_from_logs": "2188181002908759149",
+      "ok": true
+    },
+    {
+      "address": "0x4D2EfE2b53379761EDAa59Fe2ccd8f2E46943Af9",
+      "kind": "EOA",
+      "logs": 138,
+      "balance_before": "409380998038856450",
+      "balance_after": "421181744048461039",
+      "change": "11800746009604589",
+      "change_from_logs": "11800746009604589",
+      "ok": true
+    },
+    {
+      "address": "0x6Ce0896eAE6D4BD668fDe41BB784548fb8F59b50",
+      "kind": "contract",
+      "logs": 126,
+      "balance_before": "55551367744168952708",
+      "balance_after": "56700916567206262415",
+      "change": "1149548823037309707",
+      "change_from_logs": "1149548823037309707",
+      "ok": true
+    },
+    {
+      "address": "0x66E741b5E4D10fF2835163c1cdF1A9Ff1F226885",
+      "kind": "EOA",
+      "logs": 118,
+      "balance_before": "14800000000000000",
+      "balance_after": "14800000000000000",
+      "change": "0",
+      "change_from_logs": "0",
+      "ok": true
+    }
+  ],
+  "cast_check": {
+    "raw_logs": 3588,
+    "rows": 3588,
+    "same_keys": true,
+    "events": [
+      {
+        "event": "Approval",
+        "topic0_ok": true,
+        "sampled": 6,
+        "matched": 6,
+        "ok": true
+      },
+      {
+        "event": "Transfer",
+        "topic0_ok": true,
+        "sampled": 6,
+        "matched": 6,
+        "ok": true
+      },
+      {
+        "event": "Deposit",
+        "topic0_ok": true,
+        "sampled": 6,
+        "matched": 6,
+        "ok": true
+      },
+      {
+        "event": "Withdrawal",
+        "topic0_ok": true,
+        "sampled": 6,
+        "matched": 6,
+        "ok": true
+      }
+    ],
+    "ok": true
+  },
+  "ok": true
+}

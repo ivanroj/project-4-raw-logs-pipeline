@@ -12,19 +12,25 @@
 
 Checks 1 and 2 are the accounting rules of WETH9 and rely on its event names.
 The fork from config.env must be running; scripts/run_pipeline.sh starts it.
+The results are also saved to DATA_DIR/verify.json for the dashboard.
 """
 
 import csv
+import hashlib
 import json
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-from decode import ROOT, column_by_parameter, count_addresses, load_config, load_events
+from decode import (
+    ROOT, column_by_parameter, count_addresses, json_text, load_config, load_events, summary_parameters, write_text,
+)
 
 TOP_ADDRESSES = 10
 SAMPLE_PER_EVENT = 5
+RPC_ATTEMPTS = 3
 PAD = " " * 9
 
 
@@ -50,22 +56,30 @@ class Cast:
             raise RuntimeError(f"cast {arguments[0]} failed: {details}")
         return output.splitlines()
 
+    def rpc(self, *arguments):
+        """Like run, for commands that query the node. Public RPCs fail now and then, so it retries."""
+        for attempt in range(1, RPC_ATTEMPTS + 1):
+            try:
+                return self.run(*arguments, "--rpc-url", self.rpc_url)
+            except RuntimeError:
+                if attempt == RPC_ATTEMPTS:
+                    raise
+                time.sleep(2)
+
     def chain_id(self):
-        return self.run("chain-id", "--rpc-url", self.rpc_url)[0]
+        return self.rpc("chain-id")[0]
 
     def balance(self, address, block):
         """ETH balance of an address in wei at the end of a block."""
-        return int(self.run("balance", address, "--block", str(block), "--rpc-url", self.rpc_url)[0])
+        return int(self.rpc("balance", address, "--block", str(block))[0])
 
     def balance_of(self, token, holder, block):
         """Token balance; cast prints `15000000000000000 [1.5e16]`, the first word is the number."""
-        lines = self.run(
-            "call", token, "balanceOf(address)(uint256)", holder, "--block", str(block), "--rpc-url", self.rpc_url
-        )
+        lines = self.rpc("call", token, "balanceOf(address)(uint256)", holder, "--block", str(block))
         return int(lines[0].split()[0])
 
     def code(self, address, block):
-        return self.run("code", address, "--block", str(block), "--rpc-url", self.rpc_url)[0]
+        return self.rpc("code", address, "--block", str(block))[0]
 
 
 def address_kind(code):
@@ -102,7 +116,13 @@ def check_eth_balance(cast, config, rows):
     print(f"{PAD}balance at block {after}: {balance_after}")
     print(f"{PAD}change:               {balance_after - balance_before}")
     print(f"{PAD}Deposit - Withdrawal: {deposited - withdrawn}  {verdict(ok)}")
-    return ok
+    return {
+        "balance_before": str(balance_before),
+        "balance_after": str(balance_after),
+        "change": str(balance_after - balance_before),
+        "deposit_minus_withdrawal": str(deposited - withdrawn),
+        "ok": ok,
+    }
 
 
 def check_token_balances(cast, config, rows):
@@ -111,18 +131,27 @@ def check_token_balances(cast, config, rows):
     moving = [row for row in rows if row["event"] in ("Transfer", "Deposit", "Withdrawal")]
     top = count_addresses(rows)[:TOP_ADDRESSES]
     print(f"[verify] 2/3 balanceOf of the {len(top)} most active addresses, blocks {before} -> {after}, wei")
-    all_ok = True
+    results = []
     for address, logs in top:
         received = sum(row["amount_raw"] for row in moving if row["to"] == address)
         sent = sum(row["amount_raw"] for row in moving if row["from"] == address)
         balance_before = cast.balance_of(contract, address, before)
         balance_after = cast.balance_of(contract, address, after)
         ok = balance_after - balance_before == received - sent
-        all_ok = all_ok and ok
         kind = address_kind(cast.code(address, after))
         print(f"{PAD}{address} {kind:<8} {logs:>4} logs: {balance_before} -> {balance_after}")
         print(f"{PAD}    change {balance_after - balance_before:+d}, from logs {received - sent:+d}  {verdict(ok)}")
-    return all_ok
+        results.append({
+            "address": address,
+            "kind": kind,
+            "logs": logs,
+            "balance_before": str(balance_before),
+            "balance_after": str(balance_after),
+            "change": str(balance_after - balance_before),
+            "change_from_logs": str(received - sent),
+            "ok": ok,
+        })
+    return results
 
 
 def event_declaration(event):
@@ -151,10 +180,11 @@ def check_against_cast(cast, events, raw_logs, rows):
     print("[verify] 3/3 cast decodes a sample of raw logs to the same values as decoded.csv")
     raw_by_key = {(int(log["blockNumber"], 16), int(log["logIndex"], 16)): log for log in raw_logs}
     rows_by_key = {(row["block"], row["log_index"]): row for row in rows}
-    all_ok = len(raw_logs) == len(rows) and raw_by_key.keys() == rows_by_key.keys()
-    print(f"{PAD}raw_logs.json: {len(raw_logs)} logs, decoded.csv: {len(rows)} rows, same keys  {verdict(all_ok)}")
-    if not all_ok:
-        return False
+    same_keys = len(raw_logs) == len(rows) and raw_by_key.keys() == rows_by_key.keys()
+    print(f"{PAD}raw_logs.json: {len(raw_logs)} logs, decoded.csv: {len(rows)} rows, same keys  {verdict(same_keys)}")
+    result = {"raw_logs": len(raw_logs), "rows": len(rows), "same_keys": same_keys, "events": [], "ok": same_keys}
+    if not same_keys:
+        return result
     for topic0, event in events.items():
         event_rows = [row for row in rows if row["event"] == event["name"]]
         if not event_rows:
@@ -178,10 +208,13 @@ def check_against_cast(cast, events, raw_logs, rows):
                 and all(str(row[column]) == decoded[column] for column in ("from", "to", "amount_raw"))
             )
         ok = topic0_ok and matched == len(keys)
-        all_ok = all_ok and ok
         summary = f"topic0 {verdict(topic0_ok)}, {matched} of {len(keys)} sampled logs match"
         print(f"{PAD}{event['name']}: {summary}  {verdict(ok)}")
-    return all_ok
+        result["events"].append(
+            {"event": event["name"], "topic0_ok": topic0_ok, "sampled": len(keys), "matched": matched, "ok": ok}
+        )
+        result["ok"] = result["ok"] and ok
+    return result
 
 
 def main():
@@ -203,14 +236,24 @@ def main():
     if chain_id != config["CHAIN_ID"]:
         raise RuntimeError(f"node at {cast.rpc_url} has chain id {chain_id}, expected {config['CHAIN_ID']}")
 
-    results = [
-        check_eth_balance(cast, config, rows),
-        check_token_balances(cast, config, rows),
-        check_against_cast(cast, events, raw_logs, rows),
-    ]
-    if not all(results):
+    eth_balance = check_eth_balance(cast, config, rows)
+    token_balances = check_token_balances(cast, config, rows)
+    cast_check = check_against_cast(cast, events, raw_logs, rows)
+    ok = eth_balance["ok"] and all(item["ok"] for item in token_balances) and cast_check["ok"]
+    result = {
+        "parameters": summary_parameters(config),
+        "decoded_csv_sha256": hashlib.sha256((data_dir / "decoded.csv").read_bytes()).hexdigest(),
+        "block_before": int(config["FROM_BLOCK"]) - 1,
+        "block_after": int(config["TO_BLOCK"]),
+        "eth_balance": eth_balance,
+        "token_balances": token_balances,
+        "cast_check": cast_check,
+        "ok": ok,
+    }
+    write_text(data_dir / "verify.json", json_text(result))
+    if not ok:
         sys.exit("[verify] FAILED: decoded.csv does not agree with the chain")
-    print("[verify] all checks passed")
+    print(f"[verify] all checks passed, saved {config['DATA_DIR']}/verify.json")
 
 
 if __name__ == "__main__":

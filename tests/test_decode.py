@@ -3,6 +3,7 @@
     python -m unittest discover -s tests
 """
 
+import csv
 import hashlib
 import json
 import random
@@ -414,6 +415,42 @@ class CommittedDataTest(unittest.TestCase):
         self.assertTrue(decode.csv_text(rows).encode("utf-8") == csv_path.read_bytes(), "decoded.csv is stale")
         summary = decode.build_summary(rows, config)
         self.assertTrue(decode.json_text(summary).encode("utf-8") == summary_bytes, "summary.json is stale")
+
+    def test_rows_encode_back_to_the_raw_logs(self):
+        """Decoding loses nothing: every CSV row rebuilds the topics and data of its raw log."""
+        config = decode.load_config(environ={})
+        data_dir = ROOT / config["DATA_DIR"]
+        if not ((data_dir / "raw_logs.json").exists() and (data_dir / "decoded.csv").exists()):
+            self.skipTest("the data folder is not complete")
+        events = decode.load_events(ROOT / config["ABI_FILE"], decode.column_by_parameter(config))
+        by_name = {event["name"]: event for event in events.values()}
+        raw_logs = json.loads((data_dir / "raw_logs.json").read_text(encoding="utf-8"))
+        with open(data_dir / "decoded.csv", encoding="utf-8", newline="") as file:
+            rows = list(csv.DictReader(file))
+        self.assertEqual(len(rows), len(raw_logs))
+        for row, log in zip(rows, raw_logs):
+            event = by_name[row["event"]]
+            topics, data = [event["topic0"]], "0x"
+            for parameter in event["inputs"]:
+                if parameter["column"] == "amount_raw":
+                    word = format(int(row["amount_raw"]), "064x")
+                else:
+                    word = "0" * 24 + row[parameter["column"]][2:].lower()
+                if parameter["indexed"]:
+                    topics.append("0x" + word)
+                else:
+                    data += word
+            self.assertEqual((topics, data), (log["topics"], log["data"]))
+
+    def test_verify_json_belongs_to_this_table(self):
+        config = decode.load_config(environ={})
+        data_dir = ROOT / config["DATA_DIR"]
+        if not ((data_dir / "verify.json").exists() and (data_dir / "decoded.csv").exists()):
+            self.skipTest("the data folder is not complete")
+        verification = json.loads((data_dir / "verify.json").read_text(encoding="utf-8"))
+        digest = hashlib.sha256((data_dir / "decoded.csv").read_bytes()).hexdigest()
+        self.assertEqual(verification["decoded_csv_sha256"], digest, "verify.json was made for another decoded.csv")
+        self.assertTrue(verification["ok"])
 
 
 if __name__ == "__main__":

@@ -27,14 +27,18 @@ echo "[fetch] contract $CONTRACT, blocks $FROM_BLOCK..$TO_BLOCK, node $LOCAL_RPC
 
 # On failure cast prints a JSON error envelope to stdout and exits with 1,
 # so the output goes to a temporary file and replaces OUT only after checks.
-if ! cast logs --rpc-url "$LOCAL_RPC" --address "$CONTRACT" \
+# Public RPCs fail now and then, hence up to three attempts.
+attempt=1
+until cast logs --rpc-url "$LOCAL_RPC" --address "$CONTRACT" \
   --from-block "$FROM_BLOCK" --to-block "$TO_BLOCK" \
-  --query-size "$QUERY_SIZE" --json > "$PART"; then
-  echo "cast logs failed, its output:" >&2
+  --query-size "$QUERY_SIZE" --json > "$PART"; do
+  echo "cast logs failed (attempt $attempt of 3), its output:" >&2
   head -c 2000 "$PART" >&2
   echo >&2
-  die "logs were not fetched, $OUT is left untouched"
-fi
+  [ "$attempt" -lt 3 ] || die "logs were not fetched, $OUT is left untouched"
+  attempt=$((attempt + 1))
+  sleep 3
+done
 
 count="$("$PYTHON" -c '
 import json, sys
