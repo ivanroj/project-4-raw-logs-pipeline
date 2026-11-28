@@ -2,8 +2,12 @@
 
 Input:   DATA_DIR/summary.json, decoded.csv and, if present, verify.json
 Output:  REPORT_DIR/index.html  one self-contained page: the data is embedded
-                                as JSON, there are no external scripts or fonts
+                                as JSON, there are no external scripts or fonts,
+                                and its Content-Security-Policy allows none
          REPORT_DIR/img/*.svg   the charts shown in README.md
+
+The page and the texts inside the charts are in Russian, like README.md.
+What this script prints is English, like the output of the other scripts.
 
 REPORT_DIR holds the published dashboard (GitHub Pages serves that folder).
 A run on another contract or block range does not overwrite it: its dashboard
@@ -11,6 +15,7 @@ goes next to its own data, into DATA_DIR, unless --publish is given.
 """
 
 import argparse
+import base64
 import hashlib
 import json
 import math
@@ -24,9 +29,17 @@ from decode import ROOT, column_by_parameter, load_config, load_events, read_row
 # The page is written as four files and assembled into one: markup, styles and two scripts.
 DASHBOARD = ROOT / "scripts" / "dashboard"
 PARTS = {"style": "style.css", "core_js": "core.js", "app_js": "app.js"}
+PLACEHOLDER = re.compile(r"\{\{([a-z_]+)\}\}")
 SANS = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 MONO = "ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace"
 PALETTE = ("#ffc247", "#8fd0ff", "#7be3a4", "#ff9a8f", "#d3b3ff", "#7fe3e3")
+# How verify.py names the kind of an address -> (what the page and the charts call it, what it means).
+KINDS = {
+    "contract": ("контракт", "по адресу лежит код"),
+    "EOA": ("обычный адрес", "кода нет, адресом управляет ключ"),
+    "EOA+7702": ("адрес с EIP-7702", "обычный адрес, владелец которого делегировал исполнение коду контракта"),
+}
+LOGS = ("лог", "лога", "логов")
 
 # Colours are CSS variables with fallbacks: inside the dashboard the page
 # theme sets them, in a standalone file (README) the fallbacks apply.
@@ -44,6 +57,24 @@ SVG_STYLE = (
 def spaced(number):
     """12345 -> '12 345' with non-breaking spaces."""
     return f"{number:,}".replace(",", "\u00a0")
+
+
+def percent(value):
+    """62.8 -> '62,8 %', the way it is written in Russian."""
+    return str(value).replace(".", ",") + "\u00a0%"
+
+
+def plural(count, forms):
+    """The Russian form of a noun for a number: plural(21, LOGS) -> 'лог', plural(3588, LOGS) -> 'логов'."""
+    if 11 <= count % 100 <= 14:
+        return forms[2]
+    if count % 10 == 1:
+        return forms[0]
+    return forms[1] if 2 <= count % 10 <= 4 else forms[2]
+
+
+def logs_text(count):
+    return f"{spaced(count)} {plural(count, LOGS)}"
 
 
 def short(address):
@@ -89,19 +120,19 @@ def chart_events(summary, colors):
         body.append(
             f'<circle class="s{colors[item["event"]]}" cx="130" cy="125" r="{radius}" fill="none" stroke-width="30" '
             f'stroke-dasharray="{visible:.3f} {circumference - visible:.3f}" stroke-dashoffset="{-offset:.3f}" '
-            f'transform="rotate(-90 130 125)"><title>{item["event"]}: {item["logs"]} logs, '
-            f'{item["share_percent"]}%</title></circle>'
+            f'transform="rotate(-90 130 125)"><title>{item["event"]}: {logs_text(item["logs"])}, '
+            f'{percent(item["share_percent"])}</title></circle>'
         )
         offset += length
     body.append(text(130, 122, spaced(total), size=28, anchor="middle", weight=700))
-    body.append(text(130, 144, "logs", css="m", size=13, anchor="middle"))
+    body.append(text(130, 144, plural(total, LOGS), css="m", size=13, anchor="middle"))
     for row, item in enumerate(summary["events"]):
         y = 250 / 2 - 19 * len(summary["events"]) + 38 * row + 19
         body.append(f'<rect class="e{colors[item["event"]]}" x="262" y="{y - 11:.1f}" width="14" height="14" rx="4"/>')
         body.append(text(286, y + 1, item["event"], size=15, weight=600))
         body.append(text(470, y + 1, spaced(item["logs"]), size=15, anchor="end", weight=600))
-        body.append(text(540, y + 1, f'{item["share_percent"]}%', css="m", size=13, anchor="end"))
-    return svg(560, 250, "Logs by event type", body)
+        body.append(text(540, y + 1, percent(item["share_percent"]), css="m", size=13, anchor="end"))
+    return svg(560, 250, "Логи по типам событий", body)
 
 
 def nice_top(value):
@@ -124,8 +155,8 @@ def chart_hours(rows, summary, colors):
         body.append(f'<rect class="e{colors[name]}" x="{left + 118 * column}" y="14" width="12" height="12" rx="3"/>')
         body.append(text(left + 118 * column + 18, 25, name, css="m", size=12))
     if not hours:
-        body.append(text(width / 2, height / 2, "the logs carry no blockTimestamp", css="m", anchor="middle"))
-        return svg(width, height, "Logs per hour", body)
+        body.append(text(width / 2, height / 2, "в логах нет поля blockTimestamp", css="m", anchor="middle"))
+        return svg(width, height, "Логи по часам", body)
     limit, step = nice_top(max(sum(counts[hour, name] for name in names) for hour in hours))
     for tick in range(0, limit + 1, step):
         y = bottom - (bottom - top) * tick / limit
@@ -136,7 +167,8 @@ def chart_hours(rows, summary, colors):
         x, y = left + band * column + band * 0.16, float(bottom)
         parts = ", ".join(f"{name} {counts[hour, name]}" for name in names if counts[hour, name])
         total = sum(counts[hour, name] for name in names)
-        body.append(f"<g><title>{hour[-2:]}:00 UTC, {hour[:10]}: {total} logs ({parts})</title>")
+        day = f"{hour[8:10]}.{hour[5:7]}.{hour[:4]}"
+        body.append(f"<g><title>{day}, час с {hour[-2:]}:00 UTC: {logs_text(total)} ({parts})</title>")
         for name in names:
             bar = (bottom - top) * counts[hour, name] / limit
             if bar:
@@ -145,7 +177,7 @@ def chart_hours(rows, summary, colors):
                 body.append(f'<rect class="e{colors[name]}" x="{x:.1f}" y="{y:.1f}" {size}/>')
         body.append("</g>")
         body.append(text(x + band * 0.34, bottom + 17, hour[-2:], css="m", size=11, anchor="middle", mono=True))
-    return svg(width, height, "Logs per hour, UTC", body)
+    return svg(width, height, "Логи по часам, UTC", body)
 
 
 def chart_top_addresses(rows, summary, kinds, colors):
@@ -168,9 +200,9 @@ def chart_top_addresses(rows, summary, kinds, colors):
         kind = kinds.get(address, "")
         if kind:
             body.append(kind_shape(kind, 171, y + 10, 8))
-            body.append(text(182, y + 14, kind, css="m", size=11))
+            body.append(text(182, y + 14, KINDS[kind][0], css="m", size=11))
         parts = ", ".join(f"{name} {counts[address, name]}" for name in names if counts[address, name])
-        body.append(f"<g><title>{address}: {item['logs']} logs ({parts})</title>")
+        body.append(f"<g><title>{address}: {logs_text(item['logs'])} ({parts})</title>")
         for name in names:
             bar = scale * counts[address, name]
             if bar:
@@ -180,7 +212,7 @@ def chart_top_addresses(rows, summary, kinds, colors):
                 x += bar
         body.append("</g>")
         body.append(text(x + 8, y + 15, spaced(item["logs"]), size=13, weight=600))
-    return svg(width, 34 + line * len(top), "The most active addresses", body)
+    return svg(width, 34 + line * len(top), "Самые активные адреса", body)
 
 
 def flow_event(events, summary):
@@ -207,8 +239,8 @@ def chart_flows(rows, summary, kinds, event):
     width, height, axis = 860, 330, 152
     body = []
     if not pairs:
-        body.append(text(width / 2, height / 2, "no transfers between these addresses", css="m", anchor="middle"))
-        return svg(width, height, "Token flows", body)
+        body.append(text(width / 2, height / 2, "между этими адресами нет переводов", css="m", anchor="middle"))
+        return svg(width, height, "Потоки токенов", body)
     gap = (width - 120) / max(len(top) - 1, 1)
     largest = max(pairs.values())
     for (sender, receiver), logs in sorted(pairs.items(), key=lambda item: (-item[1], item[0])):
@@ -219,16 +251,17 @@ def chart_flows(rows, summary, kinds, event):
         body.append(
             f'<path class="{direction}" d="{arc}" fill="none" '
             f'stroke-width="{1.5 + 10.5 * logs / largest:.2f}" stroke-opacity="0.6" '
-            f'stroke-linecap="round"><title>#{place[sender] + 1} {short(sender)} to #{place[receiver] + 1} '
-            f"{short(receiver)}: {logs} {event} logs</title></path>"
+            f'stroke-linecap="round"><title>№ {place[sender] + 1} {short(sender)} → № {place[receiver] + 1} '
+            f"{short(receiver)}: {logs_text(logs)} {event}</title></path>"
         )
     for address, index in place.items():
         x = 60 + gap * index
         kind = kinds.get(address, "")
-        body.append(kind_shape(kind, x, axis, 26 if kind == "EOA+7702" else 30, f"{address} {kind}"))
+        title = f"{address}, {KINDS[kind][0]}" if kind else address
+        body.append(kind_shape(kind, x, axis, 26 if kind == "EOA+7702" else 30, title))
         body.append(text(x, axis + 4.5, str(index + 1), size=13, anchor="middle", weight=700))
         body.append(text(x, height - 14, short(address), css="m", size=10.5, anchor="middle", mono=True))
-    return svg(width, height, f"{event} logs between the most active addresses", body)
+    return svg(width, height, f"Логи {event} между самыми активными адресами", body)
 
 
 def load_verification(data_dir):
@@ -264,6 +297,7 @@ def page_data(summary, rows, verification, events):
         "summary": summary,
         "verification": verification,
         "abi": events,
+        "kinds": KINDS,
         "addresses": addresses,
         "transactions": transactions,
         "rows": packed,
@@ -285,16 +319,33 @@ def choose_folder(report_dir, data_dir, dataset, publish):
 
 
 def render(template, values):
-    """Replaces every {{name}} of the template; a missing or an unknown placeholder is an error."""
-    unknown = set(re.findall(r"\{\{([a-z_]+)\}\}", template)) - set(values)
-    if unknown:
-        raise ValueError(f"the page template has placeholders without a value: {sorted(unknown)}")
-    for name, value in values.items():
-        placeholder = "{{" + name + "}}"
-        if placeholder not in template:
-            raise ValueError(f"placeholder {placeholder} is not in the page template")
-        template = template.replace(placeholder, value)
-    return template
+    """Replaces every {{name}} of the template in one pass; a missing or an unknown placeholder is an error.
+
+    One pass matters: the text that is put into the page is not searched for placeholders again.
+    """
+    names = set(PLACEHOLDER.findall(template))
+    if names - set(values):
+        raise ValueError(f"the page template has placeholders without a value: {sorted(names - set(values))}")
+    if set(values) - names:
+        raise ValueError(f"{sorted(set(values) - names)} is not in the page template")
+    return PLACEHOLDER.sub(lambda match: values[match.group(1)], template)
+
+
+def content_security_policy(page):
+    """The policy of a finished page: nothing from the network, only the inline scripts and styles it has now.
+
+    Every block is named by its SHA-256, so a text that gets into the page by mistake cannot run as a script.
+    The JSON block with the data is not a script for the browser and needs no entry.
+    """
+    def sources(tag):
+        blocks = re.findall(rf'<{tag}(?: id="[a-z]+")?>(.*?)</{tag}>', page, re.S)
+        digests = {base64.b64encode(hashlib.sha256(block.encode("utf-8")).digest()).decode("ascii") for block in blocks}
+        return " ".join(f"'sha256-{digest}'" for digest in sorted(digests))
+
+    return (
+        f"default-src 'none'; script-src {sources('script')}; style-src {sources('style')}; "
+        "img-src data:; base-uri 'none'; form-action 'none'"
+    )
 
 
 def build(config):
@@ -322,7 +373,9 @@ def build(config):
     values["dataset"] = dataset_id(summary)
     values["data_json"] = data.replace("<", r"\u003c")
     files = {f"img/{name}.svg": chart for name, chart in charts.items()}
-    files["index.html"] = render((DASHBOARD / "page.html").read_text(encoding="utf-8"), values)
+    template = (DASHBOARD / "page.html").read_text(encoding="utf-8")
+    draft = render(template, dict(values, csp=""))
+    files["index.html"] = render(template, dict(values, csp=content_security_policy(draft)))
     return files, summary, verification
 
 

@@ -6,11 +6,8 @@ const DECIMALS = S.parameters.token_decimals;
 const MAX_UINT256 = (1n << 256n) - 1n;
 const number = new Intl.NumberFormat("ru-RU");
 const $ = (id) => document.getElementById(id);
-const KINDS = {
-  "contract": ["контракт", "", "по адресу лежит код"],
-  "EOA": ["обычный адрес", "eoa", "кода нет, адресом управляет ключ"],
-  "EOA+7702": ["обычный адрес, EIP-7702", "delegated", "владелец делегировал исполнение коду контракта"],
-};
+// How verify.py names the kind of an address -> the CSS class of its shape. The labels come with the data.
+const KIND_CLASS = {"contract": "", "EOA": "eoa", "EOA+7702": "delegated"};
 
 const ROWS = DATA.rows.map((r, index) => ({
   index, block: r[0], time: r[1], tx: DATA.transactions[r[2]], logIndex: r[3], event: r[4],
@@ -67,7 +64,8 @@ function amountCell(raw) {
 
 function kindTag(kind) {
   if (!kind) return "";
-  return el("span", {class: "kind " + KINDS[kind][1], title: KINDS[kind][2]}, KINDS[kind][0]);
+  const [label, hint] = DATA.kinds[kind];
+  return el("span", {class: "kind " + KIND_CLASS[kind], title: hint}, label);
 }
 
 function addressLink(address) {
@@ -83,11 +81,22 @@ function header(...titles) {
   })));
 }
 
-// A 32-byte word as two spans: the padding zeros and the part that carries the value.
-function hexWord(text, isNumber) {
-  const zeros = text.match(/^0*/)[0].length;
-  const keep = isNumber ? Math.min(zeros, 63) : 24;
-  return [el("span", {class: "dim"}, text.slice(0, keep)), el("span", {class: "hl"}, text.slice(keep))];
+// A 32-byte word as a hex dump: eight groups of four bytes. The first `padding` digits only fill the word,
+// the rest carry the value. Only the first word of `data` has "0x" in front.
+function hexWord(text, padding, first = true) {
+  const groups = [];
+  for (let at = 0; at < 64; at += 8) {
+    const cut = Math.min(Math.max(padding - at, 0), 8);
+    groups.push(el("span", {class: "grp"},
+      cut > 0 && el("span", {class: "pad"}, text.slice(at, at + cut)),
+      cut < 8 && el("span", {class: "val"}, text.slice(at + cut, at + 8))));
+  }
+  return el("span", {class: first ? "hex" : "hex next"}, first && el("span", {class: "x"}, "0x"), groups);
+}
+
+// How many leading hex digits of a word only fill it: 24 for an address, the leading zeros for a number.
+function paddingOf(parameter, text) {
+  return parameter.column === "amount_raw" ? Math.min(text.match(/^0*/)[0].length, 63) : 24;
 }
 
 function renderOverview() {
@@ -116,23 +125,34 @@ function renderStrip() {
   const raw = rawLogOf(row, ABI, S.parameters.contract);
   $("strip-title").textContent = "Лог " + number.format(row.index + 1) + " из " + number.format(ROWS.length)
     + ": блок " + number.format(row.block) + ", событие " + event.name;
-  const cells = [];
-  const line = (slot, word, field, value, hint) => cells.push(
-    el("div", {class: "slot"}, slot), el("div", {class: "word"}, word),
-    el("div", {class: "field"}, field), el("div", {class: "value"}, value, el("small", null, hint)));
-  line("topics[0]", el("span", {class: "hl"}, raw.topics[0]), "event", event.name, "keccak256 от " + event.signature);
+  const entries = [];
+  const entry = (slot, word, field, value, hint) => entries.push(el("div", {class: "entry"},
+    el("dt", null, slot),
+    el("dd", null, word, el("div", {class: "leader"},
+      el("b", null, field), el("span", {class: "value"}, value), el("span", {class: "hint"}, hint)))));
+  entry("topics[0]", hexWord(raw.topics[0].slice(2), 0), "event", event.name, "keccak256 от " + event.signature);
   const body = raw.data.slice(2);
+  const plainCount = event.inputs.filter((parameter) => !parameter.indexed).length;
   let topic = 1, dataWord = 0;
   for (const parameter of event.inputs) {
     const isAmount = parameter.column === "amount_raw";
-    const slot = parameter.indexed ? "topics[" + topic + "]" : "data";
-    const text = parameter.indexed ? raw.topics[topic++].slice(2) : body.slice(64 * dataWord, 64 * ++dataWord);
-    line(slot, ["0x", ...hexWord(text, isAmount)], isAmount ? "amount" : parameter.column,
+    let slot, text, first = true;
+    if (parameter.indexed) {
+      slot = "topics[" + topic + "]";
+      text = raw.topics[topic].slice(2);
+      topic += 1;
+    } else {
+      slot = plainCount > 1 ? "data, слово " + (dataWord + 1) : "data";
+      text = body.slice(64 * dataWord, 64 * dataWord + 64);
+      first = dataWord === 0;
+      dataWord += 1;
+    }
+    entry(slot, hexWord(text, paddingOf(parameter, text), first), isAmount ? "amount" : parameter.column,
       isAmount ? formatAmount(row.amount, DECIMALS) : row[parameter.column],
       isAmount ? row.amount.toString() + " wei, параметр " + parameter.name
         : "параметр " + parameter.name + ": адрес в последних 20 байтах слова");
   }
-  $("strip").replaceChildren(...cells);
+  $("strip").replaceChildren(...entries);
   $("strip-prev").disabled = state.selected === 0;
   $("strip-next").disabled = state.selected === ROWS.length - 1;
 }
@@ -163,7 +183,7 @@ function renderEvents() {
       ? el("td", {class: "num dim", title: why}, "—")
       : el("td", {class: "num", title: value}, shorten(value));
     body.append(el("tr", null,
-      el("td", null, dot(eventIndex(item.event)), item.event),
+      el("td", {class: "name"}, dot(eventIndex(item.event)), item.event),
       el("td", {class: "num"}, number.format(item.logs)),
       el("td", {class: "num"}, percent(item.share_percent)),
       cell(item.amount_sum),
@@ -198,7 +218,8 @@ function renderAddresses() {
     body.append(el("tr", null,
       el("td", {class: "num"}, String(rank + 1)),
       el("td", {class: "mono"}, el("a", {class: "addr", href: "#logs", title: "показать логи этого адреса",
-        onclick: () => setQuery(item.address)}, item.address)),
+        onclick: () => setQuery(item.address)},
+        el("span", {class: "wide"}, item.address), el("span", {class: "narrow"}, short(item.address)))),
       el("td", null, kindTag(kindOf[item.address])),
       el("td", {class: "num"}, number.format(item.logs)),
       el("td", {class: "num"}, percent(item.share_percent)),
@@ -207,7 +228,8 @@ function renderAddresses() {
   $("top-table").append(header("#№", "Адрес", "Тип", "#Логов", "#Доля", "В каких событиях и на каком месте"), body);
   if (V) {
     $("kinds-legend").append(el("span", null, "Тип адреса определён командой cast code:"),
-      ...Object.values(KINDS).map(([label, css, hint]) => el("span", null, el("span", {class: "kind " + css}, label), " " + hint)));
+      ...Object.entries(DATA.kinds).map(([kind, [label, hint]]) =>
+        el("span", null, el("span", {class: "kind " + KIND_CLASS[kind]}, label), ": " + hint)));
   }
   const t = S.totals;
   $("kinds-legend").append(el("span", null, "Пять первых адресов участвуют в " + number.format(t.logs_with_top5_addresses)
@@ -220,14 +242,17 @@ function renderFlows() {
     const columns = ABI[eventIndex(item.event)].inputs.map((parameter) => parameter.column);
     return columns.includes("from") && columns.includes("to");
   });
+  const shapes = V ? " Форма — тип адреса: квадрат — " + DATA.kinds["contract"][0] + ", круг — " + DATA.kinds["EOA"][0]
+    + ", ромб — " + DATA.kinds["EOA+7702"][0] + "." : "";
   $("flows-sub").textContent = twoSided
-    ? "Логи " + twoSided.event + " между самыми активными адресами. Номер в кружке — место адреса в рейтинге выше, цвет — тип адреса."
+    ? "Логи " + twoSided.event + " между самыми активными адресами. Номер — место адреса в рейтинге выше." + shapes
     : "В ABI нет события с отправителем и получателем.";
   const body = el("tbody");
   for (const pair of S.top_pairs) {
     body.append(el("tr", null,
       el("td", {class: "mono"}, addressLink(pair.from)), el("td", {class: "mono"}, addressLink(pair.to)),
-      el("td", null, dot(eventIndex(pair.event)), pair.event), el("td", {class: "num"}, number.format(pair.logs))));
+      el("td", {class: "name"}, dot(eventIndex(pair.event)), pair.event),
+      el("td", {class: "num"}, number.format(pair.logs))));
   }
   $("pairs-table").append(header("Откуда", "Куда", "Событие", "#Логов"), body);
 }
@@ -245,9 +270,9 @@ function renderChecks() {
   }
   const token = (text) => formatAmount(BigInt(text), DECIMALS);
   const eth = V.eth_balance;
-  const width = Math.max(...[eth.balance_after, eth.balance_before, eth.change].map((value) => token(value).length));
-  const line = (sign, label, value, css) => el("div", null, el("span", {class: "op"}, sign),
-    el("span", {class: css || ""}, token(value).padStart(width, " ")), el("span", {class: "dim"}, "  ETH  "), label);
+  const line = (sign, label, value, css) => [
+    el("span", {class: "op"}, sign), el("span", {class: "num" + (css ? " " + css : "")}, token(value)),
+    el("span", {class: "unit"}, "ETH"), el("span", {class: "what"}, label)];
   box.append(el("div", {class: "card"},
     el("h3", null, "1. ETH на контракте: изменение баланса равно Deposit минус Withdrawal ", verdict(eth.ok)),
     el("div", {class: "equation"},
@@ -280,7 +305,7 @@ function renderChecks() {
   const cast = V.cast_check, sample = el("tbody");
   for (const item of cast.events) {
     sample.append(el("tr", null,
-      el("td", null, dot(eventIndex(item.event)), item.event),
+      el("td", {class: "name"}, dot(eventIndex(item.event)), item.event),
       el("td", null, verdict(item.topic0_ok)),
       el("td", {class: "num"}, item.matched + " из " + item.sampled), el("td", null, verdict(item.ok))));
   }
@@ -325,7 +350,7 @@ function renderRows() {
   },
     el("td", {class: "mono"}, String(row.block)),
     el("td", {class: "mono"}, timeText(row.time)),
-    el("td", null, dot(row.event), ABI[row.event].name),
+    el("td", {class: "name"}, dot(row.event), ABI[row.event].name),
     address(row.from), address(row.to), amountCell(row.amount),
     el("td", {class: "mono", title: row.tx}, row.tx.slice(0, 10) + "…" + row.tx.slice(-4)))));
   $("count").textContent = rows.length
@@ -452,14 +477,19 @@ function renderInspect() {
   const body = raw.data.slice(2);
   const left = el("dl", {class: "kv"});
   addPair(left, "address", raw.address, "контракт, который записал лог");
-  addPair(left, "topics[0]", el("span", {class: "hl"}, raw.topics[0]), "keccak256 от строки " + event.signature);
+  addPair(left, "topics[0]", hexWord(raw.topics[0].slice(2), 0), "keccak256 от строки " + event.signature);
   indexed.forEach((parameter, i) => {
-    addPair(left, "topics[" + (i + 1) + "]", ["0x", ...hexWord(raw.topics[i + 1].slice(2), false)],
+    const text = raw.topics[i + 1].slice(2);
+    addPair(left, "topics[" + (i + 1) + "]", hexWord(text, paddingOf(parameter, text)),
       "indexed-параметр " + parameter.name + ": " + parameter.type + ", значение в конце 32-байтного слова");
   });
-  addPair(left, "data", ["0x", ...plain.flatMap((parameter, i) =>
-    hexWord(body.slice(64 * i, 64 * i + 64), parameter.column === "amount_raw"))],
-    "остальные параметры по порядку: " + plain.map((parameter) => parameter.name + " " + parameter.type).join(", "));
+  const dataWords = plain.map((parameter, i) => {
+    const text = body.slice(64 * i, 64 * i + 64);
+    return hexWord(text, paddingOf(parameter, text), i === 0);
+  });
+  addPair(left, "data", dataWords.length ? dataWords : "0x", dataWords.length
+    ? "остальные параметры по порядку: " + plain.map((parameter) => parameter.name + " " + parameter.type).join(", ")
+    : "пусто: все параметры этого события indexed");
   addPair(left, "blockNumber", raw.blockNumber);
   if (raw.blockTimestamp) addPair(left, "blockTimestamp", raw.blockTimestamp);
   addPair(left, "logIndex", raw.logIndex);
@@ -517,7 +547,7 @@ function showDecoded() {
       }
     }
     box.replaceChildren(el("div", {class: "result pass"},
-      el("p", {style: "margin:0 0 12px"}, el("b", {class: "ok"}, "✓ Лог декодирован")), pairs));
+      el("p", {class: "result-title"}, el("b", {class: "ok"}, "✓ Лог декодирован")), pairs));
   } catch (error) {
     if (!(error instanceof DecodeError)) throw error;
     box.replaceChildren(el("div", {class: "result fail"},
@@ -557,12 +587,12 @@ function setupDecoder() {
   const body = el("tbody");
   ABI.forEach((event, index) => {
     body.append(el("tr", null,
-      el("td", null, dot(index), event.name), el("td", {class: "mono"}, event.signature),
+      el("td", {class: "name"}, dot(index), event.name, el("div", {class: "mono sig"}, event.signature)),
       el("td", {class: "mono"}, event.topic0),
-      el("td", null, event.inputs.map((parameter) => parameter.name + ": " + parameter.type
-        + (parameter.indexed ? ", indexed" : "") + " → " + parameter.column).join("; "))));
+      el("td", {class: "name"}, event.inputs.map((parameter) => el("div", null, parameter.name + ": " + parameter.type
+        + (parameter.indexed ? ", indexed" : "") + " → " + parameter.column)))));
   });
-  $("abi-table").append(header("Событие", "Каноническая сигнатура", "topics[0] = keccak256(сигнатура)", "Параметры → колонки"), body);
+  $("abi-table").append(header("Событие и его сигнатура", "topics[0] = keccak256(сигнатура)", "Параметры → колонки таблицы"), body);
 }
 
 function setupChrome() {

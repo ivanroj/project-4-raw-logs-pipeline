@@ -3,8 +3,10 @@
     python -m unittest discover -s tests
 """
 
+import base64
 import hashlib
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -16,6 +18,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import decode
 import report
+import verify
 
 
 class HelpersTest(unittest.TestCase):
@@ -30,6 +33,8 @@ class HelpersTest(unittest.TestCase):
 
     def test_render_fills_every_placeholder(self):
         self.assertEqual(report.render("a {{one}} b {{two}}", {"one": "1", "two": "2"}), "a 1 b 2")
+        # the text that was put in is not searched for placeholders again
+        self.assertEqual(report.render("{{one}} {{two}}", {"one": "{{two}}", "two": "2"}), "{{two}} 2")
         with self.assertRaisesRegex(ValueError, "without a value"):
             report.render("{{one}} {{other}}", {"one": "1"})
         with self.assertRaisesRegex(ValueError, "is not in"):
@@ -37,9 +42,54 @@ class HelpersTest(unittest.TestCase):
 
     def test_template_has_exactly_the_placeholders_the_builder_fills(self):
         template = (report.DASHBOARD / "page.html").read_text(encoding="utf-8")
-        names = {"chart_events", "chart_hours", "chart_top_addresses", "chart_flows", "dataset", "data_json"}
+        names = {"chart_events", "chart_hours", "chart_top_addresses", "chart_flows", "dataset", "data_json", "csp"}
         names.update(report.PARTS)
         report.render(template, {name: "" for name in names})
+
+
+class WordingTest(unittest.TestCase):
+    """The charts are read in Russian, next to the Russian text of the page and of README."""
+
+    def test_plural_of_a_noun_follows_the_number(self):
+        cases = {0: "логов", 1: "лог", 2: "лога", 4: "лога", 5: "логов", 11: "логов", 14: "логов", 21: "лог",
+                 22: "лога", 111: "логов", 153: "лога", 3588: "логов"}
+        for count, expected in cases.items():
+            self.assertEqual(report.plural(count, report.LOGS), expected, count)
+
+    def test_percent_is_written_with_a_comma_and_a_no_break_space(self):
+        self.assertEqual(report.percent(62.8), "62,8\u00a0%")
+        self.assertEqual(report.percent(5.0), "5,0\u00a0%")
+
+    def test_every_kind_of_address_has_a_name_and_a_shape(self):
+        app = (report.DASHBOARD / "app.js").read_text(encoding="utf-8")
+        for code in ("0x", "0xef0100" + "ab" * 20, "0x6080604052"):
+            kind = verify.address_kind(code)
+            self.assertIn(kind, report.KINDS)
+            self.assertIn(f'"{kind}": "', app, f"app.js has no shape for the kind {kind}")
+
+
+class PolicyTest(unittest.TestCase):
+    """The page allows its own inline scripts and styles and nothing else."""
+
+    @staticmethod
+    def source(block):
+        return "'sha256-" + base64.b64encode(hashlib.sha256(block.encode("utf-8")).digest()).decode("ascii") + "'"
+
+    def test_inline_blocks_are_named_by_their_hashes(self):
+        page = ('<style>a{}</style><script>one()</script><script id="core">two()</script>'
+                '<script type="application/json" id="data">{"x":1}</script><svg><style>b{}</style></svg>')
+        policy = report.content_security_policy(page)
+        scripts = re.search(r"script-src ([^;]*);", policy).group(1).split()
+        styles = re.search(r"style-src ([^;]*);", policy).group(1).split()
+        self.assertEqual(sorted(scripts), sorted([self.source("one()"), self.source("two()")]))
+        self.assertEqual(sorted(styles), sorted([self.source("a{}"), self.source("b{}")]))
+        self.assertTrue(policy.startswith("default-src 'none'; "))
+        self.assertNotIn("unsafe", policy)
+
+    def test_policy_does_not_depend_on_the_order_of_equal_blocks(self):
+        one = report.content_security_policy("<style>a{}</style><style>b{}</style><style>a{}</style>")
+        two = report.content_security_policy("<style>b{}</style><style>a{}</style>")
+        self.assertEqual(one, two)
 
 
 class VerificationFreshnessTest(unittest.TestCase):
@@ -126,7 +176,16 @@ class CommittedReportTest(unittest.TestCase):
         self.assertEqual(len(data["transactions"]), self.summary["totals"]["transactions"])
         self.assertEqual(data["summary"], self.summary)
         self.assertIsNotNone(data["verification"], "the dashboard was built without the verification results")
+        self.assertEqual(data["kinds"], {kind: list(texts) for kind, texts in report.KINDS.items()})
         self.assertNotIn("{{", page[:start])
+
+    def test_page_obeys_its_own_policy(self):
+        page = self.files["index.html"]
+        policy = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)">', page).group(1)
+        self.assertEqual(policy, report.content_security_policy(page))
+        # what the policy would block: inline handlers, style attributes, anything loaded from outside
+        self.assertEqual(re.findall(r'\s(?:style|on[a-z]+)="', page), [])
+        self.assertEqual(re.findall(r'\s(?:src|href)="(?!#|data:)[^"]*"', page), [])
 
 
 if __name__ == "__main__":
