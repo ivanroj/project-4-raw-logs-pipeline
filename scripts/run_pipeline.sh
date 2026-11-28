@@ -43,8 +43,9 @@ fork_is_usable() {
   cast balance "$CONTRACT" --block "$((FROM_BLOCK - 1))" --rpc-url "$LOCAL_RPC" > /dev/null 2>&1
 }
 
-# Starts Anvil on the given RPC. Fails when Anvil exits, does not answer in
-# 30 seconds or the fork is not usable; the reason is taken from its log.
+# Starts Anvil on the given RPC. Fails when Anvil exits (bad RPC, busy port),
+# does not answer in 30 seconds or the fork is not usable; the reason is
+# taken from its log.
 start_anvil() {
   local upstream="$1" attempt reason
   NO_COLOR=1 anvil --fork-url "$upstream" --fork-block-number "$FORK_BLOCK" --port "$ANVIL_PORT" \
@@ -59,7 +60,7 @@ start_anvil() {
     sleep 0.5
   done
   reason="$(grep -i -m 3 "error" "$ANVIL_LOG" | cut -c 1-300 || true)"
-  echo "[pipeline] the fork of $(rpc_host "$upstream") is not usable:" >&2
+  echo "[pipeline] Anvil is not usable with $(rpc_host "$upstream"):" >&2
   echo "${reason//"$upstream"/<RPC URL>}" >&2
   stop_anvil
   return 1
@@ -77,7 +78,7 @@ else
     if start_anvil "$upstream"; then break; fi
   done
   [ -n "$ANVIL_PID" ] ||
-    die "Anvil did not start with any RPC of config.env: put a working Sepolia RPC with history into SEPOLIA_RPC_URL"
+    die "Anvil did not start: free the port or change ANVIL_PORT, or put a working RPC into SEPOLIA_RPC_URL"
 fi
 
 bash scripts/fetch_logs.sh
