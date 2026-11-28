@@ -183,8 +183,9 @@ textarea { width: 100%; min-height: 250px; resize: vertical; line-height: 1.5; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 .kv .hint { display: block; color: var(--muted); font: 14px/1.4 var(--sans); }
-.cmd { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px; background: var(--bg); border: 1px solid var(--line); font: 14px/1.5 var(--mono); }
-.cmd code { flex: 1; overflow-wrap: anywhere; font-size: 1em; }
+/* The button goes under the command when there is no room for both. */
+.cmd { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px; background: var(--bg); border: 1px solid var(--line); font: 14px/1.5 var(--mono); }
+.cmd code { flex: 1 1 30ch; overflow-wrap: anywhere; font-size: 1em; }
 .cmd button { font-family: var(--sans); white-space: nowrap; }
 .result { margin-top: 4px; padding: 14px; border: 1px solid var(--line); border-left-width: 4px; background: var(--bg); }
 .result.fail { border-left-color: var(--bad); }
