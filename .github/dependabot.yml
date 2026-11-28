@@ -1,0 +1,15 @@
+# The actions used in .github/workflows are pinned to commits. Once a month
+# Dependabot checks whether newer releases exist and proposes them in one
+# pull request; CI runs on it, so a green pull request is safe to merge.
+# A release must be a week old before it is proposed.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

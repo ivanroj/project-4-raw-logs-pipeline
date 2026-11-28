@@ -16,6 +16,17 @@ on:
       - "foundry.toml"
       - ".gitattributes"
       - ".github/workflows/pipeline.yml"
+  # The same for pull requests, so that an update of a pinned action is tried before it is merged.
+  pull_request:
+    paths:
+      - "scripts/**"
+      - "abi/**"
+      - "data/**"
+      - "docs/**"
+      - "config.env"
+      - "foundry.toml"
+      - ".gitattributes"
+      - ".github/workflows/pipeline.yml"
   workflow_dispatch:
 
 permissions:
@@ -42,12 +53,14 @@ jobs:
     defaults:
       run:
         shell: bash
+    # Actions are pinned to commits: a tag can be moved to other code, a commit cannot.
+    # .github/dependabot.yml proposes newer commits in pull requests.
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
-      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf  # v1.9.2
         with:
           # The version the committed data was produced with.
           version: v1.10.1
