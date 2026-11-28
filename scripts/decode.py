@@ -3,14 +3,17 @@
 Input:   DATA_DIR/raw_logs.json  - output of `cast logs --json`, see fetch_logs.sh
 Output:  DATA_DIR/decoded.csv    - one row per log
          DATA_DIR/summary.json   - the figures quoted in README.md
+         DATA_DIR/logs.sqlite    - the same table for SQL, only with --sqlite
 
 Standard library only, no network. Parameters come from config.env.
 """
 
+import argparse
 import csv
 import io
 import json
 import os
+import sqlite3
 import sys
 from collections import Counter
 from datetime import datetime, timezone
@@ -408,7 +411,38 @@ def write_text(path, text):
         file.write(text)
 
 
+def write_sqlite(rows, path):
+    """Builds a database with one table `logs` that mirrors the CSV.
+
+    amount_raw and amount are TEXT: a uint256 does not fit into the 64-bit
+    INTEGER of SQLite. Empty from / to become NULL.
+    """
+    if path.exists():
+        path.unlink()
+    connection = sqlite3.connect(str(path))
+    with connection:
+        connection.execute(
+            "CREATE TABLE logs ("
+            " block INTEGER NOT NULL, timestamp_utc TEXT, tx_hash TEXT NOT NULL, log_index INTEGER NOT NULL,"
+            " event TEXT NOT NULL, from_address TEXT, to_address TEXT, amount_raw TEXT NOT NULL, amount TEXT NOT NULL,"
+            " PRIMARY KEY (block, log_index))"
+        )
+        connection.executemany(
+            "INSERT INTO logs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (row["block"], row["timestamp_utc"] or None, row["tx_hash"], row["log_index"], row["event"],
+                 row["from"] or None, row["to"] or None, str(row["amount_raw"]), row["amount"])
+                for row in rows
+            ],
+        )
+    connection.close()
+
+
 def main():
+    parser = argparse.ArgumentParser(description="Decode DATA_DIR/raw_logs.json into decoded.csv and summary.json.")
+    parser.add_argument("--sqlite", action="store_true", help="also build DATA_DIR/logs.sqlite")
+    arguments = parser.parse_args()
+
     config = load_config()
     data_dir = ROOT / config["DATA_DIR"]
     raw_path = data_dir / "raw_logs.json"
@@ -430,10 +464,13 @@ def main():
         f"{totals['blocks_with_logs']} blocks with logs"
     )
     print(f"[decode] saved {config['DATA_DIR']}/decoded.csv and {config['DATA_DIR']}/summary.json")
+    if arguments.sqlite:
+        write_sqlite(rows, data_dir / "logs.sqlite")
+        print(f"[decode] saved {config['DATA_DIR']}/logs.sqlite")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError) as error:
+    except (ValueError, OSError, sqlite3.Error) as error:
         sys.exit(f"ERROR: {error}")

@@ -6,6 +6,7 @@
 import hashlib
 import json
 import random
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -349,6 +350,23 @@ class SummaryTest(unittest.TestCase):
             decode.count_addresses(rows),
             [("0x24a8bD32ee1bCfc6302407Bf46c5DF15DbD9a412", 1), ("0xC9970147ebF1C6e2cB3369BBf413F740ce474457", 1)],
         )
+
+
+class SqliteTest(unittest.TestCase):
+    def test_table_mirrors_the_rows(self):
+        logs = [TRANSFER, DEPOSIT, changed(APPROVAL, data=MAX_UINT256_DATA), WITHDRAWAL]
+        rows = decode.decode_logs(logs, EVENTS, CONFIG)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "logs.sqlite"
+            decode.write_sqlite(rows, path)
+            decode.write_sqlite(rows, path)
+            connection = sqlite3.connect(str(path))
+            query = "SELECT event, from_address, to_address, amount_raw FROM logs ORDER BY block, log_index"
+            stored = connection.execute(query).fetchall()
+            connection.close()
+        expected = [(row[0], row[4] or None, row[5] or None, str(row[6])) for row in EXPECTED_ROWS]
+        expected[2] = expected[2][:3] + (str(2**256 - 1),)
+        self.assertEqual(stored, expected)
 
 
 class ConfigTest(unittest.TestCase):
