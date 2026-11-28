@@ -10,3 +10,4 @@
 
 # Pipeline outputs are compared byte for byte: no line-ending conversion.
 data/** -text
+docs/** -text

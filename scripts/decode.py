@@ -24,7 +24,9 @@ from keccak import keccak256
 
 ROOT = Path(__file__).resolve().parent.parent
 INTEGER_KEYS = ("CHAIN_ID", "ANVIL_PORT", "FROM_BLOCK", "TO_BLOCK", "TOKEN_DECIMALS")
-CONFIG_KEYS = INTEGER_KEYS + ("CONTRACT", "ABI_FILE", "FROM_PARAMS", "TO_PARAMS", "AMOUNT_PARAMS", "DATA_DIR")
+CONFIG_KEYS = INTEGER_KEYS + (
+    "CONTRACT", "ABI_FILE", "FROM_PARAMS", "TO_PARAMS", "AMOUNT_PARAMS", "DATA_DIR", "REPORT_DIR",
+)
 CSV_COLUMNS = ("block", "timestamp_utc", "tx_hash", "log_index", "event", "from", "to", "amount_raw", "amount")
 MAX_UINT256 = 2**256 - 1
 HEX_DIGITS = frozenset("0123456789abcdefABCDEF")

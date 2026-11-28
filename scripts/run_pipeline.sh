@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The whole pipeline with one command:
-#   Anvil fork -> fetch_logs.sh -> decode.py -> verify.py
+#   Anvil fork -> fetch_logs.sh -> decode.py -> verify.py -> report.py
 # Starts Anvil on SEPOLIA_RPC_URL, or on SEPOLIA_RPC_URL_FALLBACK if the first
 # one does not work, and stops it at the end. A usable fork that already
 # answers on ANVIL_PORT is taken as is and left running.
@@ -78,4 +78,5 @@ fi
 "$PYTHON" scripts/decode.py
 "$PYTHON" scripts/verify.py
 stop_anvil
-echo "[pipeline] done: $DATA_DIR/raw_logs.json, $DATA_DIR/decoded.csv, $DATA_DIR/summary.json"
+"$PYTHON" scripts/report.py
+echo "[pipeline] done in ${SECONDS}s: data in $DATA_DIR/ (raw_logs.json, decoded.csv, summary.json, verify.json)"
