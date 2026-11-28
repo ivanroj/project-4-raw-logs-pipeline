@@ -44,6 +44,7 @@ if not isinstance(logs, list) or not all(isinstance(x, dict) and "topics" in x f
     sys.exit("not a JSON array of logs")
 print(len(logs))
 ' "$PART")" || die "cast output is not a JSON array of logs, $OUT is left untouched"
+count="${count%$'\r'}"
 [ "$count" -gt 0 ] || die "0 logs in the range: check CONTRACT, FROM_BLOCK and TO_BLOCK"
 
 mv -f "$PART" "$OUT"
