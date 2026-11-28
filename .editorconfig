@@ -1,0 +1,24 @@
+# Keeps editors (PyCharm reads this file out of the box) from breaking the
+# files: bash scripts must have LF line ends even on Windows.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{sh,json,toml,yml,yaml,html,svg,md}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+# Pipeline outputs are compared byte for byte: editors must not touch them.
+[{data,docs}/**]
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_size = unset
