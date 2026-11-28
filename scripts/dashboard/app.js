@@ -7,10 +7,11 @@ const MAX_UINT256 = (1n << 256n) - 1n;
 const number = new Intl.NumberFormat("ru-RU");
 const $ = (id) => document.getElementById(id);
 const KINDS = {
-  "contract": ["контракт", "contract", "по адресу лежит код"],
+  "contract": ["контракт", "", "по адресу лежит код"],
   "EOA": ["обычный адрес", "eoa", "кода нет, адресом управляет ключ"],
   "EOA+7702": ["обычный адрес, EIP-7702", "delegated", "владелец делегировал исполнение коду контракта"],
 };
+
 const ROWS = DATA.rows.map((r, index) => ({
   index, block: r[0], time: r[1], tx: DATA.transactions[r[2]], logIndex: r[3], event: r[4],
   from: r[5] < 0 ? "" : DATA.addresses[r[5]], to: r[6] < 0 ? "" : DATA.addresses[r[6]], amount: BigInt(r[7]),
@@ -34,10 +35,15 @@ function el(tag, props, ...children) {
 
 const short = (address) => address.slice(0, 6) + "…" + address.slice(-4);
 const eventIndex = (name) => ABI.findIndex((item) => item.name === name);
-const dot = (index) => el("span", {class: "dot ev" + (index % 6)});
-const percent = (value) => String(value).replace(".", ",") + " %";
-const isoToText = (iso) => iso ? iso.slice(8, 10) + "." + iso.slice(5, 7) + "." + iso.slice(0, 4) + " " + iso.slice(11, 19) : "";
-const timeText = (seconds) => seconds === null ? "" : new Date(seconds * 1000).toISOString().slice(0, 19).replace("T", " ");
+const dot = (index) => el("span", {class: "dot ev" + (index % 6), "aria-hidden": "true"});
+
+const percentFormat = new Intl.NumberFormat("ru-RU", {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const percent = (value) => percentFormat.format(value) + "\u00a0%";
+
+const dateTime = new Intl.DateTimeFormat("ru-RU", {timeZone: "UTC", dateStyle: "short", timeStyle: "medium"});
+const isoToText = (iso) => iso ? dateTime.format(new Date(iso)) : "";
+
+const timeText = (seconds) => seconds === null ? "" : dateTime.format(new Date(seconds * 1000));
 
 function plural(count, forms) {
   const tens = count % 100, ones = count % 10;
@@ -61,7 +67,7 @@ function amountCell(raw) {
 
 function kindTag(kind) {
   if (!kind) return "";
-  return el("span", {class: "tag " + KINDS[kind][1], title: KINDS[kind][2]}, KINDS[kind][0]);
+  return el("span", {class: "kind " + KINDS[kind][1], title: KINDS[kind][2]}, KINDS[kind][0]);
 }
 
 function addressLink(address) {
@@ -73,31 +79,62 @@ function addressLink(address) {
 function header(...titles) {
   return el("thead", null, el("tr", null, titles.map((title) => {
     const numeric = title.startsWith("#");
-    return el("th", numeric ? {class: "num"} : null, numeric ? title.slice(1) : title);
+    return el("th", numeric ? {class: "num", scope: "col"} : {scope: "col"}, numeric ? title.slice(1) : title);
   })));
 }
 
+// A 32-byte word as two spans: the padding zeros and the part that carries the value.
+function hexWord(text, isNumber) {
+  const zeros = text.match(/^0*/)[0].length;
+  const keep = isNumber ? Math.min(zeros, 63) : 24;
+  return [el("span", {class: "dim"}, text.slice(0, keep)), el("span", {class: "hl"}, text.slice(keep))];
+}
+
 function renderOverview() {
-  const p = S.parameters;
-  const facts = [
-    ["контракт", el("span", {class: "mono"}, p.contract)],
-    ["сеть", "chain id " + p.chain_id],
-    ["блоки", number.format(p.from_block) + " — " + number.format(p.to_block)],
-  ];
-  if (S.first_log.timestamp_utc) {
-    facts.push(["логи, UTC", isoToText(S.first_log.timestamp_utc) + " — " + isoToText(S.last_log.timestamp_utc)]);
-  }
-  $("facts").append(...facts.map(([name, value]) => el("span", {class: "fact"}, el("b", null, name), value)));
-  const t = S.totals;
-  const kpis = [
+  const p = S.parameters, t = S.totals;
+  const figures = [
     [number.format(t.logs), plural(t.logs, ["сырой лог", "сырых лога", "сырых логов"])],
     [number.format(t.transactions), plural(t.transactions, ["транзакция", "транзакции", "транзакций"])],
-    [number.format(t.unique_addresses), plural(t.unique_addresses, ["уникальный адрес", "уникальных адреса", "уникальных адресов"])],
+    [number.format(t.unique_addresses), plural(t.unique_addresses, ["адрес", "адреса", "адресов"])],
     [number.format(S.events.length), plural(S.events.length, ["тип событий", "типа событий", "типов событий"])],
     [number.format(t.blocks_with_logs), "блоков с логами из " + number.format(t.blocks_in_range)],
   ];
-  $("kpis").append(...kpis.map(([value, label]) => el("div", {class: "card kpi"},
-    el("div", {class: "value"}, value), el("div", {class: "label"}, label))));
+  $("figures").append(...figures.map(([value, label]) => el("div", null, el("dt", null, value), el("dd", null, label))));
+  const period = S.first_log.timestamp_utc
+    ? " Первый лог записан " + isoToText(S.first_log.timestamp_utc) + ", последний " + isoToText(S.last_log.timestamp_utc) + " по UTC."
+    : "";
+  $("facts").append("Контракт ", el("code", {translate: "no"}, p.contract), ", сеть с chain id " + p.chain_id
+    + ", блоки с " + number.format(p.from_block) + " по " + number.format(p.to_block) + "." + period);
+  $("strip-prev").addEventListener("click", () => select(Math.max(state.selected - 1, 0)));
+  $("strip-next").addEventListener("click", () => select(Math.min(state.selected + 1, ROWS.length - 1)));
+  $("strip-open").addEventListener("click", () => $("logs").scrollIntoView());
+}
+
+// The first screen: the words of the selected log and what each of them became.
+function renderStrip() {
+  const row = ROWS[state.selected], event = ABI[row.event];
+  const raw = rawLogOf(row, ABI, S.parameters.contract);
+  $("strip-title").textContent = "Лог " + number.format(row.index + 1) + " из " + number.format(ROWS.length)
+    + ": блок " + number.format(row.block) + ", событие " + event.name;
+  const cells = [];
+  const line = (slot, word, field, value, hint) => cells.push(
+    el("div", {class: "slot"}, slot), el("div", {class: "word"}, word),
+    el("div", {class: "field"}, field), el("div", {class: "value"}, value, el("small", null, hint)));
+  line("topics[0]", el("span", {class: "hl"}, raw.topics[0]), "event", event.name, "keccak256 от " + event.signature);
+  const body = raw.data.slice(2);
+  let topic = 1, dataWord = 0;
+  for (const parameter of event.inputs) {
+    const isAmount = parameter.column === "amount_raw";
+    const slot = parameter.indexed ? "topics[" + topic + "]" : "data";
+    const text = parameter.indexed ? raw.topics[topic++].slice(2) : body.slice(64 * dataWord, 64 * ++dataWord);
+    line(slot, ["0x", ...hexWord(text, isAmount)], isAmount ? "amount" : parameter.column,
+      isAmount ? formatAmount(row.amount, DECIMALS) : row[parameter.column],
+      isAmount ? row.amount.toString() + " wei, параметр " + parameter.name
+        : "параметр " + parameter.name + ": адрес в последних 20 байтах слова");
+  }
+  $("strip").replaceChildren(...cells);
+  $("strip-prev").disabled = state.selected === 0;
+  $("strip-next").disabled = state.selected === ROWS.length - 1;
 }
 
 function renderSteps() {
@@ -106,13 +143,14 @@ function renderSteps() {
   const steps = [
     ["Sepolia", "публичный RPC настоящей сети", "chain id " + S.parameters.chain_id],
     ["Anvil", "локальный форк сети на этой машине", "anvil --fork-url"],
-    ["cast logs", "сырые логи контракта за диапазон блоков", "raw_logs.json · " + logs],
-    ["decode.py", "topics и data превращаются в колонки таблицы по ABI", "decoded.csv · " + logs],
+    ["cast logs", "сырые логи контракта за диапазон блоков", "raw_logs.json: " + logs],
+    ["decode.py", "topics и data превращаются в колонки таблицы по ABI", "decoded.csv: " + logs],
     ["verify.py", "балансы из сети против сумм из таблицы", checks],
     ["report.py", "графики и эта страница", "index.html"],
   ];
-  $("steps").append(...steps.map(([name, what, result]) => el("div", {class: "card step"},
-    el("div", {class: "name"}, name), el("div", {class: "what"}, what), el("div", {class: "out"}, result))));
+  $("steps").append(...steps.map(([name, what, result]) => el("li", null,
+    el("div", {class: "name", translate: "no"}, name), el("div", {class: "what"}, what),
+    el("div", {class: "out", translate: "no"}, result))));
 }
 
 function renderEvents() {
@@ -169,7 +207,7 @@ function renderAddresses() {
   $("top-table").append(header("#№", "Адрес", "Тип", "#Логов", "#Доля", "В каких событиях и на каком месте"), body);
   if (V) {
     $("kinds-legend").append(el("span", null, "Тип адреса определён командой cast code:"),
-      ...Object.values(KINDS).map(([label, css, hint]) => el("span", null, el("span", {class: "tag " + css}, label), " " + hint)));
+      ...Object.values(KINDS).map(([label, css, hint]) => el("span", null, el("span", {class: "kind " + css}, label), " " + hint)));
   }
   const t = S.totals;
   $("kinds-legend").append(el("span", null, "Пять первых адресов участвуют в " + number.format(t.logs_with_top5_addresses)
@@ -273,11 +311,18 @@ function filteredRows() {
 function renderRows() {
   const rows = filteredRows();
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
-  state.page = Math.min(state.page, pages - 1);
+  state.page = Math.min(Math.max(state.page, 0), pages - 1);
   const first = state.page * PAGE;
   const address = (value) => value ? el("td", {class: "mono", title: value}, short(value)) : el("td", {class: "dim"}, "—");
-  $("rows").replaceChildren(...rows.slice(first, first + PAGE).map((row) => el("tr",
-    {class: row.index === state.selected ? "sel" : "", onclick: () => select(row.index)},
+  $("rows").replaceChildren(...rows.slice(first, first + PAGE).map((row) => el("tr", {
+    tabindex: "0", "aria-current": String(row.index === state.selected), onclick: () => select(row.index),
+    onkeydown: (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      select(row.index);
+      $("rows").querySelector('[aria-current="true"]').focus();
+    },
+  },
     el("td", {class: "mono"}, String(row.block)),
     el("td", {class: "mono"}, timeText(row.time)),
     el("td", null, dot(row.event), ABI[row.event].name),
@@ -285,17 +330,57 @@ function renderRows() {
     el("td", {class: "mono", title: row.tx}, row.tx.slice(0, 10) + "…" + row.tx.slice(-4)))));
   $("count").textContent = rows.length
     ? "Строки " + number.format(first + 1) + "–" + number.format(Math.min(first + PAGE, rows.length)) + " из " + number.format(rows.length)
-    : "Ничего не найдено";
+    : "Ничего не найдено. Измените запрос или сбросьте фильтры.";
   $("page").textContent = (state.page + 1) + " / " + pages;
   $("prev").disabled = state.page === 0;
   $("next").disabled = state.page >= pages - 1;
-  for (const chip of $("chips").children) chip.classList.toggle("on", state.events.has(Number(chip.dataset.event)));
+  for (const chip of $("chips").children) chip.setAttribute("aria-pressed", String(state.events.has(Number(chip.dataset.event))));
+  for (const cell of document.querySelectorAll("th[data-sort]")) {
+    cell.setAttribute("aria-sort", state.sort !== cell.dataset.sort ? "none" : state.ascending ? "ascending" : "descending");
+  }
+  syncUrl();
 }
 
+// Selects a log everywhere at once: in the table, in the byte-by-byte view and on the first screen.
 function select(index) {
   state.selected = index;
+  const position = filteredRows().findIndex((row) => row.index === index);
+  if (position >= 0) state.page = Math.floor(position / PAGE);
   renderRows();
   renderInspect();
+  renderStrip();
+}
+
+// The address of the page keeps the filter and the selected log, so a link can point at one log.
+function readUrl() {
+  const params = new URLSearchParams(location.search);
+  const whole = (name) => /^[0-9]+$/.test(params.get(name) || "") ? Number(params.get(name)) : null;
+  state.query = params.get("q") || "";
+  if (params.has("events")) {
+    const chosen = params.get("events").split(".").filter((part) => /^[0-9]+$/.test(part)).map(Number);
+    state.events = new Set(chosen.filter((index) => index < ABI.length));
+  }
+  if (params.get("sort") === "amount") state.sort = "amount";
+  state.ascending = !params.has("desc");
+  if (whole("log") !== null && whole("log") >= 1 && whole("log") <= ROWS.length) state.selected = whole("log") - 1;
+  if (whole("page") !== null) state.page = whole("page") - 1;
+  else if (state.selected) state.page = Math.floor(Math.max(filteredRows().findIndex((row) => row.index === state.selected), 0) / PAGE);
+}
+
+function syncUrl() {
+  const params = new URLSearchParams();
+  if (state.query) params.set("q", state.query);
+  if (state.events.size !== ABI.length) params.set("events", [...state.events].sort().join("."));
+  if (state.sort !== "block") params.set("sort", state.sort);
+  if (!state.ascending) params.set("desc", "1");
+  if (state.page) params.set("page", state.page + 1);
+  if (state.selected) params.set("log", state.selected + 1);
+  const theme = new URLSearchParams(location.search).get("theme");
+  if (theme) params.set("theme", theme);
+  const query = params.toString();
+  try {
+    history.replaceState(null, "", location.pathname + (query ? "?" + query : "") + location.hash);
+  } catch (error) { /* some browsers do not allow it for pages opened from disk */ }
 }
 
 function setQuery(text) {
@@ -308,12 +393,13 @@ function setQuery(text) {
 function setupExplorer() {
   ABI.forEach((event, index) => {
     const count = ROWS.filter((row) => row.event === index).length;
-    $("chips").append(el("button", {class: "chip on", type: "button", "data-event": index, onclick: () => {
+    $("chips").append(el("button", {class: "chip", type: "button", "data-event": index, "aria-pressed": "true", onclick: () => {
       if (state.events.has(index)) state.events.delete(index); else state.events.add(index);
       state.page = 0;
       renderRows();
-    }}, dot(index), event.name + " " + number.format(count)), " ");
+    }}, dot(index), event.name + " " + number.format(count)));
   });
+  $("query").value = state.query;
   $("query").addEventListener("input", (event) => setQuery(event.target.value));
   $("reset").addEventListener("click", () => {
     state.events = new Set(ABI.map((_, index) => index));
@@ -323,10 +409,9 @@ function setupExplorer() {
   });
   $("prev").addEventListener("click", () => { state.page -= 1; renderRows(); });
   $("next").addEventListener("click", () => { state.page += 1; renderRows(); });
-  for (const cell of document.querySelectorAll("th.sort")) {
-    cell.title = "Нажмите, чтобы отсортировать";
-    cell.addEventListener("click", () => {
-      const key = cell.dataset.sort;
+  for (const button of document.querySelectorAll("th[data-sort] button")) {
+    button.addEventListener("click", () => {
+      const key = button.parentElement.dataset.sort;
       if (state.sort === key) state.ascending = !state.ascending;
       else { state.sort = key; state.ascending = key === "block"; }
       state.page = 0;
@@ -336,10 +421,10 @@ function setupExplorer() {
 }
 
 function copyButton(text) {
-  const button = el("button", {type: "button"}, "Копировать");
+  const button = el("button", {type: "button"}, "Копировать команду");
   const done = () => {
     button.textContent = "Скопировано";
-    setTimeout(() => { button.textContent = "Копировать"; }, 1200);
+    setTimeout(() => { button.textContent = "Копировать команду"; }, 1200);
   };
   button.addEventListener("click", () => {
     if (navigator.clipboard && window.isSecureContext) {
@@ -356,44 +441,36 @@ function copyButton(text) {
 }
 
 function addPair(box, key, value, hint) {
-  box.append(el("div", {class: "k"}, key), el("div", {class: "v"}, value));
-  if (hint) box.append(el("div", {class: "hint"}, hint));
+  box.append(el("dt", null, key), el("dd", null, value, hint ? el("span", {class: "hint"}, hint) : null));
 }
 
-// Shows where every field of the selected row comes from in the raw log.
 function renderInspect() {
   const row = ROWS[state.selected], event = ABI[row.event];
   const raw = rawLogOf(row, ABI, S.parameters.contract);
-  const colour = {from: "c1", to: "c2", amount_raw: "c3"};
-  const word = (text, css) => {
-    const zeros = text.match(/^0*/)[0].length;
-    const keep = css === "c3" ? Math.min(zeros, 63) : 24;
-    return [el("span", {class: "dim"}, text.slice(0, keep)), el("span", {class: css}, text.slice(keep))];
-  };
-  const left = el("div", {class: "kv"});
-  addPair(left, "address", raw.address, "контракт, который записал лог");
-  addPair(left, "topics[0]", el("span", {class: "c0"}, raw.topics[0]), "keccak256 от строки " + event.signature);
   const indexed = event.inputs.filter((parameter) => parameter.indexed);
   const plain = event.inputs.filter((parameter) => !parameter.indexed);
+  const body = raw.data.slice(2);
+  const left = el("dl", {class: "kv"});
+  addPair(left, "address", raw.address, "контракт, который записал лог");
+  addPair(left, "topics[0]", el("span", {class: "hl"}, raw.topics[0]), "keccak256 от строки " + event.signature);
   indexed.forEach((parameter, i) => {
-    addPair(left, "topics[" + (i + 1) + "]", [el("span", {class: "dim"}, "0x"), ...word(raw.topics[i + 1].slice(2), colour[parameter.column])],
+    addPair(left, "topics[" + (i + 1) + "]", ["0x", ...hexWord(raw.topics[i + 1].slice(2), false)],
       "indexed-параметр " + parameter.name + ": " + parameter.type + ", значение в конце 32-байтного слова");
   });
-  const body = raw.data.slice(2);
-  addPair(left, "data", [el("span", {class: "dim"}, "0x"), ...plain.flatMap((parameter, i) =>
-    word(body.slice(64 * i, 64 * i + 64), colour[parameter.column]))],
+  addPair(left, "data", ["0x", ...plain.flatMap((parameter, i) =>
+    hexWord(body.slice(64 * i, 64 * i + 64), parameter.column === "amount_raw"))],
     "остальные параметры по порядку: " + plain.map((parameter) => parameter.name + " " + parameter.type).join(", "));
   addPair(left, "blockNumber", raw.blockNumber);
   if (raw.blockTimestamp) addPair(left, "blockTimestamp", raw.blockTimestamp);
   addPair(left, "logIndex", raw.logIndex);
   addPair(left, "transactionHash", raw.transactionHash);
 
-  const side = (value, css, empty) => value ? el("span", {class: css}, value) : el("span", {class: "dim"}, empty);
-  const right = el("div", {class: "kv"});
-  addPair(right, "event", el("span", {class: "c0"}, event.name), "событие, у которого такой topics[0]");
-  addPair(right, "from", side(row.from, "c1", "пусто"), row.from ? "адрес в виде EIP-55" : "в этом событии нет отправителя");
-  addPair(right, "to", side(row.to, "c2", "пусто"), row.to ? "адрес в виде EIP-55" : "в этом событии нет получателя");
-  addPair(right, "amount_raw", el("span", {class: "c3"}, row.amount.toString()), "число uint256 из data, в wei");
+  const side = (value) => value || el("span", {class: "dim"}, "пусто");
+  const right = el("dl", {class: "kv"});
+  addPair(right, "event", event.name, "событие, у которого такой topics[0]");
+  addPair(right, "from", side(row.from), row.from ? "адрес в виде EIP-55" : "в этом событии нет отправителя");
+  addPair(right, "to", side(row.to), row.to ? "адрес в виде EIP-55" : "в этом событии нет получателя");
+  addPair(right, "amount_raw", row.amount.toString(), "число uint256 из data, в wei");
   addPair(right, "amount", formatAmount(row.amount, DECIMALS), "amount_raw, делённое на 10^" + DECIMALS);
   addPair(right, "block", String(row.block), "blockNumber в десятичном виде");
   if (row.time !== null) addPair(right, "timestamp_utc", new Date(row.time * 1000).toISOString().slice(0, 19) + "Z");
@@ -423,13 +500,14 @@ function showDecoded() {
   try {
     log = JSON.parse($("raw").value);
   } catch (error) {
-    box.replaceChildren(el("div", {class: "result fail"}, el("b", {class: "bad"}, "✗ Это не JSON: "), error.message));
+    box.replaceChildren(el("div", {class: "result fail"}, el("b", {class: "bad"}, "✗ Это не JSON: "), error.message,
+      el("p", {class: "note"}, "Исправьте текст или нажмите «Взять выбранный лог».")));
     return;
   }
   try {
     const {event, values} = decodeLog(log, ABI);
-    const pairs = el("div", {class: "kv"});
-    addPair(pairs, "event", el("span", {class: "c0"}, event.name), event.signature);
+    const pairs = el("dl", {class: "kv"});
+    addPair(pairs, "event", event.name, event.signature);
     for (const parameter of event.inputs) {
       const column = parameter.column === "amount_raw" ? "amount_raw" : parameter.column;
       addPair(pairs, parameter.name, String(values[parameter.name]), parameter.type
@@ -480,7 +558,7 @@ function setupDecoder() {
   ABI.forEach((event, index) => {
     body.append(el("tr", null,
       el("td", null, dot(index), event.name), el("td", {class: "mono"}, event.signature),
-      el("td", {class: "mono c0"}, event.topic0),
+      el("td", {class: "mono"}, event.topic0),
       el("td", null, event.inputs.map((parameter) => parameter.name + ": " + parameter.type
         + (parameter.indexed ? ", indexed" : "") + " → " + parameter.column).join("; "))));
   });
@@ -488,15 +566,17 @@ function setupDecoder() {
 }
 
 function setupChrome() {
-  const root = document.documentElement;
-  try {
-    const saved = localStorage.getItem("theme");
-    if (saved === "light" || saved === "dark") root.dataset.theme = saved;
-  } catch (error) { /* storage is not available for local files in some browsers */ }
+  const root = document.documentElement, meta = document.querySelector('meta[name="theme-color"]');
+  const paint = () => {
+    $("theme").textContent = root.dataset.theme === "dark" ? "Светлая тема" : "Тёмная тема";
+    meta.content = getComputedStyle(root).getPropertyValue("--bg").trim();
+  };
   $("theme").addEventListener("click", () => {
     root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
-    try { localStorage.setItem("theme", root.dataset.theme); } catch (error) { /* same as above */ }
+    try { localStorage.setItem("theme", root.dataset.theme); } catch (error) { /* no storage for pages opened from disk */ }
+    paint();
   });
+  paint();
   const links = [...document.querySelectorAll("#nav a")];
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
@@ -510,6 +590,7 @@ function setupChrome() {
     + "поэтому цифры описывают работу контракта и автоматики вокруг него, а не поведение реальных пользователей.");
 }
 
+readUrl();
 renderOverview();
 renderSteps();
 renderEvents();
@@ -520,6 +601,7 @@ renderChecks();
 setupExplorer();
 renderRows();
 renderInspect();
+renderStrip();
 setupDecoder();
 setupChrome();
 })();

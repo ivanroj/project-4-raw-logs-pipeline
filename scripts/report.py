@@ -27,20 +27,18 @@ DASHBOARD = ROOT / "scripts" / "dashboard"
 PARTS = {"style": "style.css", "core_js": "core.js", "app_js": "app.js"}
 SANS = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 MONO = "ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace"
-PALETTE = ("#fbbf24", "#60a5fa", "#34d399", "#f87171", "#c084fc", "#22d3ee")
-KIND_COLORS = {"contract": "#8b5cf6", "EOA": "#10b981", "EOA+7702": "#f59e0b"}
+PALETTE = ("#ffc247", "#8fd0ff", "#7be3a4", "#ff9a8f", "#d3b3ff", "#7fe3e3")
 
 # Colours are CSS variables with fallbacks: inside the dashboard the page
 # theme sets them, in a standalone file (README) the fallbacks apply.
 SVG_STYLE = (
-    ".bg{fill:var(--card,#0d1117)}.t{fill:var(--text,#e6edf3)}.m{fill:var(--muted,#8b949e)}"
-    ".g{stroke:var(--grid,#30363d)}.up{stroke:var(--flow-up,#60a5fa)}.down{stroke:var(--flow-down,#c084fc)}"
+    ".bg{fill:var(--card,#143057)}.t{fill:var(--text,#eaf1f8)}.m{fill:var(--muted,#a9bdd6)}"
+    ".g{stroke:var(--grid,#2b4f80)}.up{stroke:var(--flow-up,#8fd0ff)}.down{stroke:var(--flow-down,#d3b3ff)}"
+    ".n{fill:var(--card2,#1b3d6b);stroke:var(--text,#eaf1f8);stroke-width:1.5}"
     + "".join(
         f".e{index}{{fill:var(--ev{index},{color})}}.s{index}{{stroke:var(--ev{index},{color})}}"
         for index, color in enumerate(PALETTE)
     )
-    + "".join(f".k{i}{{fill:{color}}}" for i, color in enumerate(KIND_COLORS.values()))
-    + ".k9{fill:var(--muted,#8b949e)}.w{fill:#ffffff}"
 )
 
 
@@ -59,8 +57,18 @@ def svg(width, height, label, body):
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" '
         f'role="img" aria-label="{label}" font-family="{SANS}">'
         f"<style>{SVG_STYLE}</style>"
-        f'<rect class="bg" width="{width}" height="{height}" rx="12"/>' + "".join(body) + "</svg>\n"
+        f'<rect class="bg" width="{width}" height="{height}" rx="3"/>' + "".join(body) + "</svg>\n"
     )
+
+
+def kind_shape(kind, x, y, size, title=""):
+    """The kind of an address as a shape: square = contract, circle = ordinary address, diamond = delegated."""
+    inner = f"<title>{title}</title>" if title else ""
+    if kind in ("EOA", ""):
+        return f'<circle class="n" cx="{x:.1f}" cy="{y:.1f}" r="{size / 2:.1f}">{inner}</circle>'
+    turn = f' transform="rotate(45 {x:.1f} {y:.1f})"' if kind == "EOA+7702" else ""
+    corner = f'x="{x - size / 2:.1f}" y="{y - size / 2:.1f}" width="{size}" height="{size}"'
+    return f'<rect class="n" {corner}{turn}>{inner}</rect>'
 
 
 def text(x, y, content, css="t", size=13, anchor="start", weight=400, mono=False):
@@ -160,8 +168,8 @@ def chart_top_addresses(rows, summary, kinds, colors):
         body.append(text(46, y + 15, short(address), size=13, mono=True))
         kind = kinds.get(address, "")
         if kind:
-            body.append(f'<circle class="k{list(KIND_COLORS).index(kind)}" cx="170" cy="{y + 10}" r="4"/>')
-            body.append(text(180, y + 14, kind, css="m", size=11))
+            body.append(kind_shape(kind, 171, y + 10, 8))
+            body.append(text(182, y + 14, kind, css="m", size=11))
         parts = ", ".join(f"{name} {counts[address, name]}" for name in names if counts[address, name])
         body.append(f"<g><title>{address}: {item['logs']} logs ({parts})</title>")
         for name in names:
@@ -218,9 +226,8 @@ def chart_flows(rows, summary, kinds, event):
     for address, index in place.items():
         x = 60 + gap * index
         kind = kinds.get(address, "")
-        css = f"k{list(KIND_COLORS).index(kind)}" if kind else "k9"
-        body.append(f'<circle class="{css}" cx="{x:.1f}" cy="{axis}" r="15"><title>{address} {kind}</title></circle>')
-        body.append(text(x, axis + 4.5, str(index + 1), css="w", size=13, anchor="middle", weight=700))
+        body.append(kind_shape(kind, x, axis, 26 if kind == "EOA+7702" else 30, f"{address} {kind}"))
+        body.append(text(x, axis + 4.5, str(index + 1), size=13, anchor="middle", weight=700))
         body.append(text(x, height - 14, short(address), css="m", size=10.5, anchor="middle", mono=True))
     return svg(width, height, f"{event} logs between the most active addresses", body)
 
