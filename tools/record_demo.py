@@ -6,7 +6,8 @@ first, the dashboard after it. The commands and their output are real;
 pauses longer than a second are shortened and the colours are added here.
 
 This is a tool for the documentation, not a part of the pipeline. Unlike the
-pipeline it needs Pillow, ffmpeg and Chrome or Edge. Start it from Git Bash:
+pipeline it needs Pillow, ffmpeg and Chrome or Edge, and it takes the fonts of
+Windows (FONTS below). Start it from Git Bash:
 
     python tools/record_demo.py
 """
@@ -99,7 +100,7 @@ ROWS = (HEIGHT - 2 * 18 - 44 - 76) // LINE
 
 
 def run(command, folder):
-    """Runs a command in bash and returns ([(seconds since the start, text)], duration).
+    """Runs a command in bash and returns [(seconds since the start, text)] as the output arrives.
 
     The full path matters on Windows: a bare "bash" would start the one of WSL from System32.
     """
@@ -114,7 +115,7 @@ def run(command, folder):
         events.append((time.monotonic() - started, chunk.decode("utf-8", errors="replace").replace("\r\n", "\n")))
     if process.wait() != 0:
         sys.exit(f"`{command}` failed, the demo is not recorded:\n" + "".join(text for _, text in events))
-    return events, time.monotonic() - started
+    return events
 
 
 def record_session(folder):
@@ -126,14 +127,16 @@ def record_session(folder):
             folder = folder / command[3:]
         elif not command.startswith("start "):
             print(f"[demo] $ {command}")
-            events, _ = run(command, folder)
+            events = run(command, folder)
         session.append({"caption": caption, "command": command, "events": events, "hold": hold})
     return session, folder
 
 
 def browser():
     found = [path for path in BROWSERS if Path(path).exists()]
-    return found[0] if found else shutil.which("google-chrome") or sys.exit("Chrome or Edge is needed for the screenshots")
+    if found:
+        return found[0]
+    return shutil.which("google-chrome") or sys.exit("Chrome or Edge is needed for the screenshots")
 
 
 def capture(page, work, name, script=""):
@@ -145,11 +148,12 @@ def capture(page, work, name, script=""):
         browser(), "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
         f"--user-data-dir={work / 'profile'}", f"--window-size={WIDTH},9600", "--virtual-time-budget=4000",
     ]
-    dump = subprocess.run(common + ["--dump-dom", source.as_uri()], capture_output=True, check=True)
+    address = source.as_uri() + "?theme=dark"
+    dump = subprocess.run(common + ["--dump-dom", address], capture_output=True, check=True)
     title = re.search(r"<title>(.*?)</title>", dump.stdout.decode("utf-8"), re.S).group(1)
     positions = json.loads(title.replace("&quot;", '"'))
     target = work / f"{name}.png"
-    subprocess.run(common + [f"--screenshot={target}", source.as_uri()], capture_output=True, check=True)
+    subprocess.run(common + [f"--screenshot={target}", address], capture_output=True, check=True)
     return Image.open(target).convert("RGB"), positions
 
 
@@ -260,8 +264,9 @@ class Film:
 
     def show(self, image, seconds):
         """Keeps one picture on the screen for the given time (at least one frame)."""
-        frames = max(1, round(seconds * FPS))
-        self.process.stdin.write(image.tobytes() * frames)
+        frames, picture = max(1, round(seconds * FPS)), image.tobytes()
+        for _ in range(frames):
+            self.process.stdin.write(picture)
         self.seconds += frames / FPS
 
     def close(self):

@@ -29,6 +29,8 @@ jobs:
   run:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    # A stuck Anvil or RPC must not hold a runner for hours.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
