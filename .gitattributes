@@ -1,0 +1,12 @@
+# Sources are stored and checked out with LF on every OS:
+# bash scripts with CRLF do not start, even in Git Bash on Windows.
+* text=auto eol=lf
+*.sh   text eol=lf
+*.py   text eol=lf
+*.env  text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+
+# Pipeline outputs are compared byte for byte: no line-ending conversion.
+data/** -text

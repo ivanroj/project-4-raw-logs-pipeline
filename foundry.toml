@@ -1,0 +1,10 @@
+# There is no Solidity code in this project: the file only stores RPC aliases
+# for manual work with cast from the project root, for example
+#   cast block-number --rpc-url fork
+# The scripts do not use the aliases, they read config.env.
+
+[rpc_endpoints]
+# Local Anvil fork (the port is ANVIL_PORT from config.env).
+fork = "http://127.0.0.1:8545"
+# Real Sepolia; the URL is taken from the environment variable.
+sepolia = "${SEPOLIA_RPC_URL}"

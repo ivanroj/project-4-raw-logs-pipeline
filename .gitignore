@@ -1,0 +1,24 @@
+# Task hand-off files, not part of the project
+MASTER_PROMPT.md
+AGENTS.local.md
+
+# Local overrides of config.env (private RPC URLs with API keys)
+config.local.env
+
+# Generated on demand, never committed
+*.sqlite
+*.log
+.tmp/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# IDE
+.idea/
+.vscode/
+
+# Foundry build folders (appear only if forge is run by hand)
+cache/
+out/
