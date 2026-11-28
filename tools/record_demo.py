@@ -1,4 +1,4 @@
-"""Records the demo of the project: docs/demo.mp4, docs/demo.gif and two screenshots.
+"""Records the demo of the project: docs/demo.mp4, docs/demo.gif and the screenshots in docs/img.
 
 The script runs the commands of the README in a fresh clone, records what
 they print and when, and then draws the session frame by frame: a terminal
@@ -104,7 +104,8 @@ def run(command, folder):
     The full path matters on Windows: a bare "bash" would start the one of WSL from System32.
     """
     bash = shutil.which("bash") or sys.exit("bash not found: start this script from Git Bash")
-    process = subprocess.Popen([bash, "-c", command], cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    pipes = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT}
+    process = subprocess.Popen([bash, "-c", command], cwd=folder, **pipes)
     started, events = time.monotonic(), []
     while True:
         chunk = os.read(process.stdout.fileno(), 65536)
@@ -308,8 +309,11 @@ def play_tour(film, pages):
 
 
 def export(video, pages, terminal_seconds):
-    """The GIF for README (the terminal part only, smaller and slower than the video) and two screenshots."""
-    palette = "split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"
+    """The GIF for README (the terminal part only, smaller and slower than the video) and the screenshots."""
+    palette = (
+        "split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];"
+        "[b][p]paletteuse=dither=none:diff_mode=rectangle"
+    )
     subprocess.run(
         ["ffmpeg", "-y", "-loglevel", "error", "-t", f"{terminal_seconds:.2f}", "-i", str(video),
          "-vf", f"fps=8,scale=880:-1:flags=lanczos,{palette}", str(video.with_suffix(".gif"))],
@@ -318,6 +322,7 @@ def export(video, pages, terminal_seconds):
     (page, positions), (clicked, clicked_positions) = pages
     images = video.parent / "img"
     page.crop((0, 0, WIDTH, positions["activity"] - 10)).save(images / "dashboard.png", optimize=True)
+    page.crop((0, 0, WIDTH, 640)).save(images / "social-preview.png", optimize=True)
     top = clicked_positions["logs"] - 20
     clicked.crop((0, top, WIDTH, clicked_positions["decoder"] - 10)).save(images / "explorer.png", optimize=True)
 
@@ -348,7 +353,7 @@ def main():
         ), 4.0)
         film.close()
         export(target, pages, terminal_seconds)
-    print(f"[demo] saved docs/demo.mp4 ({film.seconds:.0f} s), docs/demo.gif, docs/img/dashboard.png, docs/img/explorer.png")
+    print(f"[demo] saved docs/demo.mp4 ({film.seconds:.0f} s), docs/demo.gif and three screenshots in docs/img")
 
 
 if __name__ == "__main__":
