@@ -118,11 +118,11 @@ def event_abi(name, inputs):
     return [{"type": "event", "name": name, "anonymous": False, "inputs": inputs}]
 
 
-def load_abi(abi):
+def load_abi(abi, config=CONFIG):
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "abi.json"
         path.write_text(json.dumps(abi), encoding="utf-8")
-        return decode.load_events(path, decode.column_by_parameter(CONFIG))
+        return decode.load_events(path, decode.column_by_parameter(config))
 
 
 class KeccakTest(unittest.TestCase):
@@ -164,6 +164,17 @@ class AbiTest(unittest.TestCase):
             {"name": "wad", "type": "uint", "indexed": False},
         ])
         self.assertEqual(list(load_abi(abi)), [TOPIC0["Deposit"]])
+
+    def test_parameter_names_are_taken_from_config(self):
+        """The same log decodes to the same row with an ABI that uses the OpenZeppelin names."""
+        abi = event_abi("Transfer", [
+            {"name": "from", "type": "address", "indexed": True},
+            {"name": "to", "type": "address", "indexed": True},
+            {"name": "value", "type": "uint256", "indexed": False},
+        ])
+        config = dict(CONFIG, FROM_PARAMS="from,owner", TO_PARAMS="to,spender", AMOUNT_PARAMS="value")
+        row = decode.decode_logs([TRANSFER], load_abi(abi, config), config)[0]
+        self.assertEqual((row["from"], row["to"], row["amount_raw"]), EXPECTED_ROWS[0][4:7])
 
     def test_parameter_without_csv_column_is_rejected(self):
         abi = event_abi("Deposit", [
