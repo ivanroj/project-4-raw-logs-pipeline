@@ -352,6 +352,11 @@ class BigNumberTest(unittest.TestCase):
             (10**20, 18, "100"),
             (1234567, 6, "1.234567"),
             (100, 0, "100"),
+            # a balance that went down: the sign stays, the digits are those of the absolute value
+            (-13800000000000000, 18, "-0.0138"),
+            (-1, 18, "-0.000000000000000001"),
+            (-(10**18), 18, "-1"),
+            (-100, 0, "-100"),
         ]
         for raw, decimals, text in cases:
             self.assertEqual(decode.format_amount(raw, decimals), text)

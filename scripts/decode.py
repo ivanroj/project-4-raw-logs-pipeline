@@ -217,7 +217,12 @@ def decode_log(log, events):
 
 
 def format_amount(raw, decimals):
-    """Exact decimal form of raw / 10**decimals without float: (4000000000000000, 18) -> '0.004'."""
+    """Exact decimal form of raw / 10**decimals without float: (4000000000000000, 18) -> '0.004'.
+
+    A negative number (a balance that went down) keeps its sign: (-13800000000000000, 18) -> '-0.0138'.
+    """
+    if raw < 0:
+        return "-" + format_amount(-raw, decimals)
     if decimals == 0:
         return str(raw)
     whole, fraction = divmod(raw, 10**decimals)
@@ -304,6 +309,16 @@ def csv_text(rows):
     return buffer.getvalue()
 
 
+def read_rows(path):
+    """Reads the table back from CSV; block, log_index and amount_raw become integers again."""
+    with open(path, encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    for row in rows:
+        for column in ("block", "log_index", "amount_raw"):
+            row[column] = int(row[column])
+    return rows
+
+
 def count_addresses(rows):
     """Returns [(address, logs)], the most active first.
 
@@ -358,14 +373,12 @@ def build_summary(rows, config):
             "max_uint256_amounts": amounts.count(MAX_UINT256),
         })
 
+    places = Counter((row["event"], column, row[column]) for row in rows for column in ("from", "to"))
     top_addresses = []
     for address, logs in addresses[:10]:
         roles = {}
         for item in events:
-            counts = {
-                column: sum(1 for row in rows if row["event"] == item["event"] and row[column] == address)
-                for column in ("from", "to")
-            }
+            counts = {column: places[item["event"], column, address] for column in ("from", "to")}
             if any(counts.values()):
                 roles[item["event"]] = {column: count for column, count in counts.items() if count}
         top_addresses.append({"address": address, "logs": logs, "share_percent": percent(logs, total), "roles": roles})

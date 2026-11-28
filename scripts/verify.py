@@ -15,7 +15,6 @@ The fork from config.env must be running; scripts/run_pipeline.sh starts it.
 The results are also saved to DATA_DIR/verify.json for the dashboard.
 """
 
-import csv
 import hashlib
 import json
 import shutil
@@ -25,7 +24,8 @@ import time
 from pathlib import Path
 
 from decode import (
-    ROOT, column_by_parameter, count_addresses, json_text, load_config, load_events, summary_parameters, write_text,
+    ROOT, column_by_parameter, count_addresses, json_text, load_config, load_events, read_rows, summary_parameters,
+    write_text,
 )
 
 TOP_ADDRESSES = 10
@@ -89,15 +89,6 @@ def address_kind(code):
     if code.startswith("0xef0100") and len(code) == 48:
         return "EOA+7702"
     return "contract"
-
-
-def read_rows(path):
-    with open(path, encoding="utf-8", newline="") as file:
-        rows = list(csv.DictReader(file))
-    for row in rows:
-        for column in ("block", "log_index", "amount_raw"):
-            row[column] = int(row[column])
-    return rows
 
 
 def verdict(ok):

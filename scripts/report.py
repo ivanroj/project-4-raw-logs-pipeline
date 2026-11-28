@@ -11,7 +11,6 @@ goes next to its own data, into DATA_DIR, unless --publish is given.
 """
 
 import argparse
-import csv
 import hashlib
 import json
 import math
@@ -20,7 +19,7 @@ import sys
 from collections import Counter
 from datetime import datetime, timezone
 
-from decode import ROOT, column_by_parameter, load_config, load_events, write_text
+from decode import ROOT, column_by_parameter, load_config, load_events, read_rows, write_text
 
 # The page is written as four files and assembled into one: markup, styles and two scripts.
 DASHBOARD = ROOT / "scripts" / "dashboard"
@@ -232,11 +231,6 @@ def chart_flows(rows, summary, kinds, event):
     return svg(width, height, f"{event} logs between the most active addresses", body)
 
 
-def read_rows(path):
-    with open(path, encoding="utf-8", newline="") as file:
-        return list(csv.DictReader(file))
-
-
 def load_verification(data_dir):
     """verify.json, but only if it was made for the decoded.csv that is in the folder now."""
     path = data_dir / "verify.json"
@@ -262,9 +256,9 @@ def page_data(summary, rows, verification, events):
             moment = datetime.strptime(row["timestamp_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
             seconds = int(moment.timestamp())
         packed.append([
-            int(row["block"]), seconds, transaction_index[row["tx_hash"]], int(row["log_index"]),
+            row["block"], seconds, transaction_index[row["tx_hash"]], row["log_index"],
             names.index(row["event"]), address_index.get(row["from"], -1), address_index.get(row["to"], -1),
-            row["amount_raw"],
+            str(row["amount_raw"]),
         ])
     return {
         "summary": summary,
