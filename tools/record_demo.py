@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "https://github.com/ivanroj/project-4-raw-logs-pipeline.git"
 FOLDER = "project-4-raw-logs-pipeline"
 WIDTH, HEIGHT, FPS = 1280, 720, 30
+PAGE_HEIGHT = 12000  # taller than the dashboard: one screenshot holds the whole page
 MAX_PAUSE = 1.0
 FONTS = Path("C:/Windows/Fonts")
 BROWSERS = (
@@ -67,12 +68,12 @@ MARKERS = [
 ]
 # (section of the page, seconds, caption, which screenshot: 0 as opened, 1 after three clicks)
 TOUR = [
-    ("overview", 3.2, "Дашборд: что получилось из сырых логов", 0),
+    ("overview", 4.4, "Дашборд: один лог по байтам и то, что получил из него декодер", 0),
     ("events", 3.4, "События по типам и активность по часам", 0),
     ("addresses", 3.2, "Самые активные адреса: кто это и в каких событиях участвует", 0),
     ("flows", 3.0, "Кто кому переводит токены", 0),
     ("checks", 4.2, "Проверки: таблица сверена с состоянием сети", 0),
-    ("logs", 3.6, "Обозреватель логов: клик по адресу показывает все его логи", 1),
+    ("logs", 3.6, "Все логи: клик по адресу оставляет в таблице только его логи", 1),
     ("inspect", 4.6, "Клик по строке: из каких байтов сырого лога получено каждое поле", 1),
     ("decoder", 4.6, "Декодер в браузере: неверный лог отвергается, как и в decode.py", 1),
 ]
@@ -85,10 +86,19 @@ POSITIONS = (
     "document.title = JSON.stringify(Object.fromEntries([...document.querySelectorAll('main section, #inspect')]"
     ".map((node) => [node.id, Math.round(node.getBoundingClientRect().top)])));"
 )
+# The window of the screenshot is as tall as the whole page, so the page cannot tell which section is on the
+# screen. The picture shows its top, where the first section is the current one.
+FIRST_SECTION = (
+    "setTimeout(() => document.querySelectorAll('#nav a')"
+    ".forEach((link, index) => link.classList.toggle('on', index === 0)), 1000);"
+)
 
 
 def font(name, size):
-    return ImageFont.truetype(str(FONTS / name), size)
+    try:
+        return ImageFont.truetype(str(FONTS / name), size)
+    except OSError:
+        sys.exit(f"font {FONTS / name} not found: the demo is drawn with the fonts of Windows")
 
 
 MONO, MONO_BOLD = font("consola.ttf", 20), font("consolab.ttf", 20)
@@ -140,13 +150,18 @@ def browser():
 
 
 def capture(page, work, name, script=""):
-    """Returns (full-page screenshot, {section id: y}) of the page after `script` has run in it."""
+    """Returns (full-page screenshot, {section id: y}) of the page after `script` has run in it.
+
+    The script is added to a copy of the page. The copy goes without the Content-Security-Policy,
+    which exists to stop exactly this: a script that the page was not built with.
+    """
     source = work / f"{name}.html"
-    extra = f"<script>{script}{POSITIONS}</script></body>"
-    source.write_text(page.read_text(encoding="utf-8").replace("</body>", extra), encoding="utf-8")
+    text = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", page.read_text(encoding="utf-8"))
+    extra = f"<script>{script}{POSITIONS}{FIRST_SECTION}</script></body>"
+    source.write_text(text.replace("</body>", extra), encoding="utf-8")
     common = [
         browser(), "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
-        f"--user-data-dir={work / 'profile'}", f"--window-size={WIDTH},9600", "--virtual-time-budget=4000",
+        f"--user-data-dir={work / 'profile'}", f"--window-size={WIDTH},{PAGE_HEIGHT}", "--virtual-time-budget=4000",
     ]
     address = source.as_uri() + "?theme=dark"
     dump = subprocess.run(common + ["--dump-dom", address], capture_output=True, check=True)
