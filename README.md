@@ -1,10 +1,56 @@
-# Пайплайн сырых event-логов: от форка Sepolia до таблицы CSV
+<div align="center">
+
+# Пайплайн сырых event-логов
+
+**Форк Sepolia → `cast logs` → JSON → декодирование по ABI на Python → CSV, сводка и дашборд**
+
+[![tests](https://github.com/ivanroj/project-4-raw-logs-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/ivanroj/project-4-raw-logs-pipeline/actions/workflows/tests.yml)
+[![pipeline](https://github.com/ivanroj/project-4-raw-logs-pipeline/actions/workflows/pipeline.yml/badge.svg)](https://github.com/ivanroj/project-4-raw-logs-pipeline/actions/workflows/pipeline.yml)
+![Python](https://img.shields.io/badge/Python-3.8%20--%203.15-3776AB?logo=python&logoColor=white)
+![Foundry](https://img.shields.io/badge/Foundry-1.10.1-orange)
+![Dependencies](https://img.shields.io/badge/dependencies-stdlib%20only-success)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+[**Открыть дашборд**](https://ivanroj.github.io/project-4-raw-logs-pipeline/) ·
+[**Видео: запуск с нуля**](docs/demo.mp4) ·
+[Быстрый старт](#3-быстрый-старт) ·
+[Результаты](#7-результаты) ·
+[Проверки](#8-проверка-корректности)
+
+<img src="docs/demo.gif" width="880" alt="Запись терминала: git clone, проверка окружения, запуск пайплайна, тесты">
+
+</div>
 
 Учебный проект № 4 из серии «проекты на форке Sepolia через Foundry/Anvil»: извлечение и декодирование сырых event-логов.
 
+<details>
+<summary>English summary</summary>
+
+A small data pipeline for on-chain event logs. It forks the Sepolia testnet with Anvil, pulls the raw logs of the
+WETH9 contract for 5,000 blocks with `cast logs`, decodes them by ABI with a dependency-free Python script
+(including a pure-Python Keccak-256), and produces a CSV table, summary figures and a self-contained HTML dashboard.
+The result is verified against the chain state: the ETH balance of the contract and `balanceOf` of the most active
+addresses must change exactly as the decoded rows say. One command runs everything, and a re-run reproduces the
+committed files byte for byte on Linux, macOS and Windows (checked in CI). The documentation below is in Russian.
+
+</details>
+
+## Содержание
+
+1. [Что это и зачем](#1-что-это-и-зачем)
+2. [Схема пайплайна](#2-схема-пайплайна)
+3. [Быстрый старт](#3-быстрый-старт)
+4. [Параметры](#4-параметры)
+5. [Данные](#5-данные)
+6. [Как устроено декодирование](#6-как-устроено-декодирование)
+7. [Результаты](#7-результаты)
+8. [Проверка корректности](#8-проверка-корректности)
+9. [Ограничения и подводные камни](#9-ограничения-и-подводные-камни)
+10. [Что можно сделать дальше](#10-что-можно-сделать-дальше)
+
 ## 1. Что это и зачем
 
-Пайплайн забирает сырые логи контракта из форка сети Sepolia, сохраняет их в JSON в том виде, как их отдал узел, декодирует по ABI скриптом на чистом Python и собирает таблицу CSV и сводную аналитику. Логи — основной способ узнать, что происходило внутри контракта, но в сыром виде это набор hex-строк. Проект показывает весь путь от «сырого» блокчейна до таблицы, по которой можно считать, и доказывает проверками, что по дороге ничего не потерялось.
+Пайплайн забирает сырые логи контракта из форка сети Sepolia, сохраняет их в JSON в том виде, как их отдал узел, декодирует по ABI скриптом на чистом Python и собирает таблицу CSV, сводную аналитику и дашборд. Логи — основной способ узнать, что происходило внутри контракта, но в сыром виде это набор hex-строк. Проект показывает весь путь от «сырого» блокчейна до таблицы, по которой можно считать, и доказывает проверками, что по дороге ничего не потерялось.
 
 **Из 3 588 сырых логов я собрал таблицу: 435 уникальных адресов, 4 типа событий. Вот топ-5 по частоте:**
 
@@ -18,65 +64,87 @@
 
 Пайплайн: anvil fork → `cast logs` (5 000 блоков) → JSON. Дальше Python-скрипт по `topics[0]` узнаёт событие, декодирует `topics[1]` и `topics[2]` как адреса, а `data` — как uint256. Результат — CSV с колонками `block`, `tx_hash`, `from`, `to`, `amount` и ещё четырьмя служебными.
 
-Данные — контракт WETH9 (Wrapped Ether) в Sepolia, блоки 12 220 000…12 224 999 за 27 ноября 2026 года. Все цифры результатов в этом файле взяты из [`data/summary.json`](data/summary.json) или из вывода [`scripts/verify.py`](scripts/verify.py) и воспроизводятся одной командой.
+Данные — контракт WETH9 (Wrapped Ether) в Sepolia, блоки 12 220 000…12 224 999 за 27 ноября 2026 года. Все цифры результатов в этом файле взяты из [`data/summary.json`](data/summary.json) и [`data/verify.json`](data/verify.json) и воспроизводятся одной командой.
+
+Что есть в проекте:
+
+- **Одна команда** запускает всё: форк, выгрузку, декодирование, проверки и сборку дашборда.
+- **Только стандартная библиотека Python.** `pip install` не нужен, Keccak-256 написан в проекте.
+- **Строгий декодер.** Лог, который не соответствует ABI, останавливает работу, а не пропускается молча.
+- **Проверка по состоянию сети.** Таблица сверяется с балансами в блокчейне, а не только сама с собой.
+- **Повторяемость.** Повторный запуск даёт те же файлы байт в байт на Windows, Linux и macOS.
+- **Дашборд.** Одна HTML-страница без внешних зависимостей: графики, проверки и разбор каждого лога по байтам.
 
 ## 2. Схема пайплайна
 
-```text
-Sepolia, публичный RPC
-   │  anvil --fork-url <RPC> --fork-block-number 12225000
-   ▼
-Anvil: локальный форк на http://127.0.0.1:8545
-   │  cast logs --address <контракт> --from-block … --to-block … --json     scripts/fetch_logs.sh
-   ▼
-data/raw_logs.json     3 588 сырых логов, как их напечатал cast
-   │  topics[0] → событие по ABI, topics[1:] → адреса, data → uint256        scripts/decode.py
-   ▼
-data/decoded.csv       таблица: одна строка на лог
-data/summary.json      сводные цифры
-   │  балансы из форка против сумм из таблицы, сверка с cast                 scripts/verify.py
-   ▼
-all checks passed
+```mermaid
+flowchart LR
+    A["Sepolia<br/>публичный RPC"] -->|"anvil --fork-url"| B["Anvil<br/>локальный форк"]
+    B -->|"cast logs --json"| C[("raw_logs.json<br/>3 588 сырых логов")]
+    C -->|"decode.py + ABI"| D[("decoded.csv<br/>summary.json")]
+    B -.->|"балансы на двух блоках"| E{{"verify.py<br/>три проверки"}}
+    D --> E
+    E --> F[("verify.json")]
+    D --> G["report.py"]
+    F --> G
+    G --> H["docs/index.html<br/>дашборд"]
 ```
 
-Всю цепочку запускает `scripts/run_pipeline.sh`. Что лежит в репозитории:
+| Шаг | Скрипт | Что делает | Что оставляет |
+|---|---|---|---|
+| 1 | `anvil` | поднимает локальный форк Sepolia на блоке 12 225 000 | узел на `http://127.0.0.1:8545` |
+| 2 | [`fetch_logs.sh`](scripts/fetch_logs.sh) | `cast logs --json` за диапазон блоков | `data/raw_logs.json` |
+| 3 | [`decode.py`](scripts/decode.py) | по ABI превращает `topics` и `data` в колонки | `data/decoded.csv`, `data/summary.json` |
+| 4 | [`verify.py`](scripts/verify.py) | сверяет таблицу с состоянием сети и с `cast` | `data/verify.json` |
+| 5 | [`report.py`](scripts/report.py) | собирает дашборд и графики | `docs/index.html`, `docs/img/*.svg` |
+
+Всю цепочку запускает [`scripts/run_pipeline.sh`](scripts/run_pipeline.sh). Что лежит в репозитории:
 
 ```text
 project-4-raw-logs-pipeline/
-├── foundry.toml            алиасы RPC для ручной работы с cast (Solidity-кода в проекте нет)
-├── config.env              все параметры запуска
-├── abi/weth9.events.json   ABI четырёх событий WETH9
+├── foundry.toml              алиасы RPC для ручной работы с cast (Solidity-кода в проекте нет)
+├── config.env                все параметры запуска
+├── abi/weth9.events.json     ABI четырёх событий WETH9
 ├── scripts/
-│   ├── run_pipeline.sh     всё одной командой: anvil → fetch → decode → verify
-│   ├── fetch_logs.sh       cast logs → data/raw_logs.json
-│   ├── decode.py           декодирование по ABI → decoded.csv и summary.json
-│   ├── keccak.py           Keccak-256 на чистом Python
-│   ├── verify.py           инварианты и сверка с cast
-│   ├── sql_examples.py     примеры SQL-запросов к SQLite-версии таблицы
-│   └── common.sh           общие функции двух bash-скриптов
-├── tests/test_decode.py    50 тестов, работают без сети
-└── data/
-    ├── raw_logs.json       сырые логи
-    ├── decoded.csv         таблица
-    └── summary.json        сводка
+│   ├── run_pipeline.sh       всё одной командой
+│   ├── check_env.sh          проверка окружения перед первым запуском
+│   ├── fetch_logs.sh         cast logs → data/raw_logs.json
+│   ├── decode.py             декодирование по ABI → decoded.csv и summary.json
+│   ├── keccak.py             Keccak-256 на чистом Python
+│   ├── verify.py             инварианты и сверка с cast → verify.json
+│   ├── report.py             дашборд и графики
+│   ├── report_template.html  шаблон дашборда: разметка, стили, JavaScript
+│   ├── sql_examples.py       примеры SQL-запросов к SQLite-версии таблицы
+│   └── common.sh             общие функции bash-скриптов
+├── tests/                    65 тестов, работают без сети
+├── data/
+│   ├── raw_logs.json         сырые логи
+│   ├── decoded.csv           таблица
+│   ├── summary.json          сводка
+│   └── verify.json           результаты проверок
+├── docs/                     дашборд (GitHub Pages), графики, демо-видео
+├── tools/record_demo.py      запись демо-видео; к пайплайну не относится
+└── .github/workflows/        CI: тесты и полный прогон на трёх ОС
 ```
 
 ## 3. Быстрый старт
 
 Что нужно установить:
 
-- [Foundry](https://getfoundry.sh): команды `anvil` и `cast`. Проверено на версии 1.10.1.
-- Python 3.8 или новее. Нужна только стандартная библиотека, `pip install` не требуется. Проверено на 3.10, 3.12 и 3.13.
-- bash. На Windows это Git Bash; проект проверялся только в нём.
+- [Foundry](https://getfoundry.sh): команды `anvil` и `cast`. Данные в репозитории получены на версии 1.10.1.
+- Python 3.8 или новее. Нужна только стандартная библиотека, `pip install` не требуется.
+- bash. На Windows это Git Bash из [Git for Windows](https://git-scm.com/download/win).
 - Доступ в интернет к публичному RPC сети Sepolia. Ключи и регистрация не нужны.
 
-Запуск из корня проекта:
+Три команды:
 
 ```bash
+git clone https://github.com/ivanroj/project-4-raw-logs-pipeline.git
+cd project-4-raw-logs-pipeline
 bash scripts/run_pipeline.sh
 ```
 
-Скрипт сам поднимает Anvil, выгружает логи, декодирует их, проверяет результат и останавливает Anvil. Это занимает 10–15 секунд. Успешный запуск выглядит так (блок проверок сокращён):
+Скрипт сам поднимает Anvil, выгружает логи, декодирует их, проверяет результат, останавливает Anvil и собирает дашборд. Это занимает 10–15 секунд. Успешный запуск выглядит так (блок проверок сокращён, целиком он приведён в разделе 8):
 
 ```text
 [pipeline] contract 0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14, blocks 12220000..12224999
@@ -88,22 +156,61 @@ bash scripts/run_pipeline.sh
 [decode] saved data/decoded.csv and data/summary.json
 [verify] 1/3 ETH held by the contract, wei
          ...
-         Deposit - Withdrawal: 33539327827691954265  OK
-[verify] 2/3 balanceOf of the 10 most active addresses, blocks 12219999 -> 12224999, wei
-         ...
-[verify] 3/3 cast decodes a sample of raw logs to the same values as decoded.csv
-         ...
-[verify] all checks passed
+[verify] all checks passed, saved data/verify.json
 [pipeline] Anvil stopped
-[pipeline] done: data/raw_logs.json, data/decoded.csv, data/summary.json
+[report] saved docs/index.html and 4 charts in docs/img
+[report] open docs/index.html in a browser
+[pipeline] done in 11s: data in data/ (raw_logs.json, decoded.csv, summary.json, verify.json)
 ```
 
-Код возврата 0 означает, что все проверки сошлись. Повторный запуск даёт побайтно те же три файла, поэтому `git status` после него остаётся чистым.
+Код возврата 0 означает, что все проверки сошлись. Повторный запуск даёт побайтно те же файлы, поэтому `git status` после него остаётся чистым. Дальше откройте дашборд: `start docs/index.html` в Git Bash, `open docs/index.html` в macOS, `xdg-open docs/index.html` в Linux. Или просто двойным щелчком по файлу.
 
-Остальные команды:
+Анимация в начале страницы — запись настоящего прогона от `git clone` до готовой таблицы: команды и их вывод не изменены, паузы длиннее секунды сокращены, подсветка добавлена при записи. В полной версии дальше открывается дашборд: [`docs/demo.mp4`](docs/demo.mp4), 1 минута 44 секунды.
+
+### Пошаговый запуск с нуля
+
+<details>
+<summary><b>Windows</b></summary>
+
+1. Установите [Git for Windows](https://git-scm.com/download/win). Вместе с ним ставится Git Bash, все команды ниже вводятся в нём.
+2. Установите [Python](https://www.python.org/downloads/) и в установщике отметьте «Add python.exe to PATH». Проверка: `python --version`.
+3. Установите Foundry. В Git Bash:
+   ```bash
+   curl -L https://foundry.paradigm.xyz | bash
+   ```
+   Закройте и снова откройте Git Bash, затем выполните `foundryup`. Проверка: `anvil --version` и `cast --version`.
+4. Склонируйте проект и проверьте окружение:
+   ```bash
+   git clone https://github.com/ivanroj/project-4-raw-logs-pipeline.git
+   cd project-4-raw-logs-pipeline
+   bash scripts/check_env.sh
+   ```
+   В конце должно быть `[check] ready: bash scripts/run_pipeline.sh`.
+5. Запустите пайплайн: `bash scripts/run_pipeline.sh`.
+
+</details>
+
+<details>
+<summary><b>Linux и macOS</b></summary>
+
+1. Git и Python 3 обычно уже установлены. Проверка: `git --version`, `python3 --version`.
+2. Установите Foundry:
+   ```bash
+   curl -L https://foundry.paradigm.xyz | bash
+   ```
+   Откройте новый терминал и выполните `foundryup`.
+3. Дальше те же команды: `git clone`, `cd`, `bash scripts/check_env.sh`, `bash scripts/run_pipeline.sh`.
+
+На этих системах проект проверяется автоматически: при каждой отправке кода GitHub Actions запускает полный пайплайн на Ubuntu и macOS.
+
+</details>
+
+### Остальные команды
 
 ```bash
-python -m unittest discover -s tests    # тесты декодера, сеть не нужна
+bash scripts/check_env.sh               # проверить Foundry, Python, порт и оба RPC, ничего не меняя
+python -m unittest discover -s tests    # тесты, сеть не нужна
+python scripts/report.py                # пересобрать дашборд из готовых данных, сеть не нужна
 python scripts/decode.py --sqlite       # дополнительно собрать data/logs.sqlite
 python scripts/sql_examples.py          # четыре SQL-запроса, сверенные со сводкой
 ```
@@ -118,19 +225,31 @@ anvil --fork-url $SEPOLIA_RPC_URL --fork-block-number 12225000
 Во втором:
 
 ```bash
-bash scripts/fetch_logs.sh       # cast logs → data/raw_logs.json
-python scripts/decode.py         # → data/decoded.csv, data/summary.json
-python scripts/verify.py         # проверки
-cast block-number --rpc-url fork # алиас fork из foundry.toml; ответ 12225000
+bash scripts/fetch_logs.sh        # cast logs → data/raw_logs.json
+python scripts/decode.py          # → data/decoded.csv, data/summary.json
+python scripts/verify.py          # проверки → data/verify.json
+python scripts/report.py          # → docs/index.html
+cast block-number --rpc-url fork  # алиас fork из foundry.toml; ответ 12225000
 ```
 
 Если на порту уже отвечает подходящий форк, `run_pipeline.sh` использует его и не останавливает.
 
-Мелочи, которые скрипты учитывают сами:
+### Если что-то пошло не так
 
-- Foundry стоит в `~/.foundry/bin`, но этой папки нет в `PATH` — скрипты добавят её.
-- Python вызывается командой `python` или `python3`. Если у вас иначе, укажите команду явно: `PYTHON=py bash scripts/run_pipeline.sh`.
-- Основной RPC не отвечает или не хранит историю — Anvil будет перезапущен на запасном.
+Первым делом запустите `bash scripts/check_env.sh`: он покажет, чего не хватает.
+
+| Что видно | Причина | Что делать |
+|---|---|---|
+| `cast not found: install Foundry` | Foundry не установлен | установить по шагам выше; папку `~/.foundry/bin` скрипты находят сами |
+| `Python 3.8+ not found` | нет Python, или он вызывается другой командой | установить Python либо указать команду: `PYTHON=py bash scripts/run_pipeline.sh` |
+| на Windows `python3` открывает Microsoft Store | `python3` там заглушка, а не Python | ничего: скрипты сначала пробуют `python` |
+| `port 8545 BUSY` или `os error 10048` | порт занят другой программой | `ANVIL_PORT=8546 bash scripts/run_pipeline.sh` |
+| `node at ... is not a usable fork` | на порту работает чужой узел, не форк Sepolia | остановить его или сменить `ANVIL_PORT` |
+| `chain is not available on free plan` | в окружении осталась переменная `SEPOLIA_RPC_URL` из инструкции курса | ничего: пайплайн сам перейдёт на запасной RPC |
+| `Anvil did not start`, оба RPC с пометкой `FAIL` | публичные RPC недоступны или изменили правила | вписать свой RPC в файл `config.local.env`: `SEPOLIA_RPC_URL=https://...` |
+| `$'\r': command not found` | скрипт сохранён с переводами строк Windows (CRLF) | `git checkout -- scripts`; редактор должен сохранять LF, это задаёт `.editorconfig` |
+| `docs/index.html shows another dataset` | запуск на другом контракте или диапазоне | ничего: такой дашборд кладётся рядом со своими данными, опубликованный не затирается |
+| `MISMATCH` в выводе `verify.py` | таблица не сошлась с сетью | это настоящая ошибка: в декодере или в данных; код возврата будет ненулевым |
 
 ## 4. Параметры
 
@@ -150,6 +269,7 @@ cast block-number --rpc-url fork # алиас fork из foundry.toml; ответ
 | `TOKEN_DECIMALS` | `18` | число знаков после запятой у токена |
 | `FROM_PARAMS`, `TO_PARAMS`, `AMOUNT_PARAMS` | `src`, `dst,guy`, `wad` | имена параметров событий, которые попадают в колонки `from`, `to` и `amount` |
 | `DATA_DIR` | `data` | папка для результатов |
+| `REPORT_DIR` | `docs` | папка опубликованного дашборда, её раздаёт GitHub Pages |
 
 Любой параметр можно переопределить. Приоритет такой: переменная окружения, затем файл `config.local.env`, затем `config.env`. Файл `config.local.env` внесён в `.gitignore`: в нём удобно держать приватный адрес RPC с ключом, чтобы он не попал в репозиторий.
 
@@ -164,6 +284,8 @@ TO_BLOCK=12220099 DATA_DIR=.tmp/first100 bash scripts/run_pipeline.sh
 ```bash
 CONTRACT=0x7b79995e5f793A07Bc00c21412e50Ecae098E7f9 DATA_DIR=.tmp/second bash scripts/run_pipeline.sh
 ```
+
+Результаты и дашборд такого запуска окажутся в указанной папке. Дашборд в `docs/` при этом не меняется: он обновляется только для того набора данных, который в нём уже показан. Заменить его можно командой `python scripts/report.py --publish`.
 
 Чтобы выгрузить логи другого токена, нужны ABI его событий в папке `abi/`, путь к нему в `ABI_FILE`, значение `TOKEN_DECIMALS` и имена параметров в `FROM_PARAMS`, `TO_PARAMS`, `AMOUNT_PARAMS`. Для ERC-20 с именами из OpenZeppelin это `from,owner`, `to,spender` и `value`. Такая настройка проверена только юнит-тестом, на живом ERC-20 пайплайн не запускался. Декодер понимает параметры типов `address` и `uintN`. Первые две проверки в `verify.py` описывают учёт именно WETH, для обычного ERC-20 они не подойдут.
 
@@ -275,6 +397,8 @@ block,timestamp_utc,tx_hash,log_index,event,from,to,amount_raw,amount
 | `amount_raw` | `4000000000000000` | `data` = `0x…0e35fa931a0000` |
 | `amount` | `0.004` | `amount_raw`, делённое на 10^18 |
 
+Такой же разбор для любого из 3 588 логов показывает дашборд, раздел «Обозреватель логов».
+
 ### Та же проверка вручную через cast
 
 ```bash
@@ -310,9 +434,11 @@ cast logs --rpc-url fork --address 0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14 \
 
 ## 7. Результаты
 
-Всё в этом разделе посчитано по `data/decoded.csv` и записано в `data/summary.json`.
+Всё в этом разделе посчитано по `data/decoded.csv` и записано в `data/summary.json`. Те же цифры с подсказками и обозревателем логов есть в [дашборде](https://ivanroj.github.io/project-4-raw-logs-pipeline/).
 
 ### События по типам
+
+<img src="docs/img/events.svg" width="560" alt="Доли типов событий: Transfer 62,8 %, Deposit 27,3 %, Approval 5,6 %, Withdrawal 4,3 %">
 
 | Событие | Логов | Доля | Сумма, WETH | Медиана, WETH | Максимум, WETH |
 |---|---|---|---|---|---|
@@ -327,7 +453,9 @@ cast logs --rpc-url fork --address 0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14 \
 
 ### Топ-5 адресов по числу логов
 
-Адрес участвует в логе, если стоит в `from` или в `to`. Если один адрес занимает оба места, лог считается один раз. При равном числе логов выше стоит адрес, который меньше в нижнем регистре.
+<img src="docs/img/top_addresses.svg" width="860" alt="Десять самых активных адресов: число логов по типам событий">
+
+Адрес участвует в логе, если стоит в `from` или в `to`. Если один адрес занимает оба места, лог считается один раз. При равном числе логов выше стоит адрес, который меньше в нижнем регистре. На графике десять адресов, в таблице первые пять.
 
 | № | Адрес | Логов | Доля | Тип | В каких событиях участвует |
 |---|---|---|---|---|---|
@@ -339,33 +467,17 @@ cast logs --rpc-url fork --address 0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14 \
 
 Тип адреса определяет `verify.py` командой `cast code`. Пустой код `0x` — обычный адрес, которым управляет ключ (в выводе `EOA`). Код из 23 байт, начинающийся с `0xef0100`, — тоже обычный адрес, но его владелец по EIP-7702 делегировал исполнение контракту (`EOA+7702`). Любой другой код — контракт (`contract`).
 
+### Кто кому переводит
+
+<img src="docs/img/flows.svg" width="860" alt="Логи Transfer между десятью самыми активными адресами">
+
+Логи Transfer между десятью самыми активными адресами. Номер в кружке — место адреса в рейтинге, цвет — тип адреса. Дуга сверху означает перевод слева направо, дуга снизу — справа налево, толщина растёт с числом переводов. Две толстые петли — пары адресов № 2 и № 3, № 4 и № 5.
+
 ### Активность по часам
 
-Число логов за каждый час 27.11.2026 по UTC, один знак █ — примерно 10 логов:
+<img src="docs/img/hours.svg" width="860" alt="Число логов по часам 27.11.2026, UTC, с разбивкой по типам событий">
 
-```text
-00:00  ██ 17
-01:00  █████████████████████████ 251
-02:00  ███████████████████████ 226
-03:00  ██████████████████ 176
-04:00  ██████████████ 140
-05:00  ███████████████ 153
-06:00  ███████████████████████ 230
-07:00  ████████████████████ 202
-08:00  █████████████████ 171
-09:00  ████████████████████ 196
-10:00  ██████████████████████████ 261
-11:00  ████████████████████████ 241
-12:00  █████████████████████ 212
-13:00  ███████████████████ 186
-14:00  ██████████████████████ 222
-15:00  ████████████████████████ 237
-16:00  ███████████████ 151
-17:00  ████████████████ 155
-18:00  ████████████████ 161
-```
-
-Часы 00 и 18 неполные: первый лог записан в 00:41, последний — в 18:29. За 17 полных часов число логов держится между 140 (час с 04:00) и 261 (час с 10:00), без заметных провалов.
+Число логов за каждый час 27.11.2026 по UTC. Часы 00 и 18 неполные: первый лог записан в 00:41, последний — в 18:29. За 17 полных часов число логов держится между 140 (час с 04:00) и 261 (час с 10:00), без заметных провалов.
 
 ### Наблюдения
 
@@ -376,6 +488,24 @@ cast logs --rpc-url fork --address 0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14 \
 5. **Разрешения без ограничения суммы встречаются и в тестовой сети.** Из 202 событий Approval 28 выданы на максимум 2^256 − 1, а 26 — на ноль.
 
 Sepolia — тестовая сеть: ETH и WETH здесь ничего не стоят, а активность создают тесты разработчиков, краны и боты. Эти цифры описывают работу контракта и автоматики вокруг него, а не поведение реальных пользователей.
+
+### Дашборд
+
+[`docs/index.html`](docs/index.html) — одна страница без внешних скриптов и шрифтов. Данные встроены в неё, поэтому она открывается и с диска, и [с GitHub Pages](https://ivanroj.github.io/project-4-raw-logs-pipeline/). Её собирает `scripts/report.py` последним шагом пайплайна.
+
+<img src="docs/img/dashboard.png" width="880" alt="Дашборд: ключевые цифры, шаги пайплайна и события по типам">
+
+Что в ней есть:
+
+- цифры и графики из этого раздела со всплывающими подсказками, тёмная и светлая тема;
+- результаты трёх проверок с числами из `verify.json`;
+- обозреватель всех 3 588 логов: фильтр по типу события, поиск по адресу, транзакции и блоку, сортировка;
+- разбор выбранного лога: какое поле таблицы из каких байтов сырого лога получено, и готовая команда `cast` для ручной проверки;
+- декодер на JavaScript с теми же строгими правилами, что в `decode.py`: в него можно вставить свой лог или сломать пример и увидеть отказ.
+
+<img src="docs/img/explorer.png" width="880" alt="Обозреватель логов и разбор выбранного лога по байтам">
+
+Страница проверяет сама себя: при открытии она заново считает keccak256 от сигнатур событий на JavaScript и сравнивает с `topics[0]`, которые посчитал Python.
 
 ### Та же таблица в SQLite
 
@@ -438,16 +568,25 @@ ORDER BY hour;
          Transfer: topic0 OK, 6 of 6 sampled logs match  OK
          Deposit: topic0 OK, 6 of 6 sampled logs match  OK
          Withdrawal: topic0 OK, 6 of 6 sampled logs match  OK
-[verify] all checks passed
+[verify] all checks passed, saved data/verify.json
 ```
+
+Те же результаты `verify.py` сохраняет в [`data/verify.json`](data/verify.json) вместе с контрольной суммой SHA-256 таблицы, которую он проверял. Дашборд показывает проверки, только если эта сумма совпадает с текущим `decoded.csv`, так что устаревший результат не выдаётся за свежий.
 
 Как читать эти числа. На контракте стало больше на 33539327827691954265 wei, то есть на 33.539327827691954265 ETH, и ровно столько даёт разность сумм Deposit и Withdrawal из таблицы. Адрес `0xC997…4457` потерял 13800000000000000 wei WETH, а адрес `0x24a8…a412` получил столько же: это пара из наблюдения 3. У контракта `0x3bFA…e48E` баланс не изменился и равен нулю.
 
 **4. Второй контракт.** Тот же код без единой правки, только с другими переменными окружения, запущен на другой реализации WETH, `0x7b79995e5f793A07Bc00c21412e50Ecae098E7f9`, на тех же блоках. Получилось 10 502 лога: Transfer 5 310, Approval 2 774, Deposit 2 161, Withdrawal 257. Все три проверки прошли, ETH на контракте изменился на 1751380825893712764 wei — столько же, сколько Deposit минус Withdrawal. Команда есть в разделе 4, её результаты в репозиторий не входят.
 
-**5. Тесты без сети.** `python -m unittest discover -s tests` запускает 50 тестов: известные значения Keccak-256, `topics[0]` четырёх событий, адреса EIP-55, первый лог каждого типа, ошибки формы лога, неизвестный `topics[0]`, число 2^256 − 1. Отдельный тест заново декодирует `data/raw_logs.json` и убеждается, что `decoded.csv` и `summary.json` в репозитории совпадают с результатом побайтно.
+**5. Тесты без сети.** `python -m unittest discover -s tests` запускает 65 тестов. Часть проверяет кирпичики: известные значения Keccak-256, `topics[0]` четырёх событий, адреса EIP-55, первый лог каждого типа, ошибки формы лога, неизвестный `topics[0]`, число 2^256 − 1. Другая часть работает с данными репозитория:
 
-**6. Повторяемость.** Два запуска подряд дают побайтно одинаковые `raw_logs.json`, `decoded.csv` и `summary.json`. Результат не меняется и тогда, когда Anvil работает от запасного RPC.
+- `decoded.csv`, `summary.json` и дашборд побайтно совпадают с тем, что код выдаёт сейчас;
+- каждая строка таблицы кодируется обратно в `topics` и `data` своего сырого лога, то есть декодирование ничего не теряет;
+- `verify.json` относится именно к этой таблице;
+- цифры в этом README есть в `summary.json` и `verify.json`: если данные изменятся, тест укажет на устаревший текст.
+
+**6. Повторяемость.** Два запуска подряд дают побайтно одинаковые файлы в `data/` и `docs/`. Результат не меняется и тогда, когда Anvil работает от запасного RPC.
+
+**7. CI.** При каждой отправке кода GitHub Actions запускает тесты на Ubuntu, Windows и macOS с Python от 3.8 до 3.15, а также полный пайплайн на всех трёх системах. Прогон пайплайна заканчивается командой `git status`: рабочая папка обязана остаться чистой. Так каждый прогон заново доказывает, что файлы в репозитории получаются из сети байт в байт, в том числе со старым bash 3.2 из macOS.
 
 Проверки ловят настоящие ошибки, это проверено при разработке. Если убрать из сырых данных один лог Deposit, расходится инвариант ETH. Если убрать один Transfer, расходится `balanceOf` у обоих участников перевода. Если изменить в таблице одну сумму на 1 wei, расходятся и `balanceOf`, и сверка с cast.
 
@@ -481,6 +620,11 @@ ORDER BY hour;
 - **Переводы строк.** Git на Windows по умолчанию превращает LF в CRLF: bash-скрипты перестают запускаться, а файлы данных меняют содержимое. Файл `.gitattributes` закрепляет LF для исходников и запрещает преобразование в папке `data/`.
 - **Лог Anvil** пишется в `.tmp/anvil.log` и в репозиторий не входит: в нём напечатаны общеизвестные тестовые приватные ключи, на которые срабатывают сканеры секретов.
 
+Про дашборд и видео.
+
+- **Дашборд статический.** Он показывает результат последнего запуска и сам к сети не обращается. Все строки таблицы встроены в страницу, поэтому для миллионов логов такой подход не годится.
+- **Видео и скриншоты не пересобираются пайплайном.** Их записывает [`tools/record_demo.py`](tools/record_demo.py), которому, в отличие от пайплайна, нужны Pillow, ffmpeg и Chrome. После заметных изменений в выводе скриптов запись стоит повторить.
+
 ## 10. Что можно сделать дальше
 
 - Поддержать динамические типы ABI (строки, `bytes`, массивы, структуры), чтобы декодировать события любого контракта.
@@ -488,5 +632,8 @@ ORDER BY hour;
 - Подписать адреса: по верифицированным исходникам на Etherscan или Sourcify узнать, какие контракты стоят за самыми активными адресами.
 - Собирать в одну таблицу несколько контрактов и работать с прокси, у которых ABI событий принадлежит контракту-реализации.
 - Запрашивать время блока отдельно, если RPC не присылает `blockTimestamp`.
-- Построить графики и перейти на DuckDB или Parquet, когда логов станут миллионы.
-- Запускать тесты без сети в GitHub Actions при каждом коммите.
+- Перейти на DuckDB или Parquet и постраничную загрузку в дашборде, когда логов станут миллионы.
+
+## Лицензия
+
+[MIT](LICENSE)
