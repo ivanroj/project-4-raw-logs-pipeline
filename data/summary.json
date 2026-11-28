@@ -1,0 +1,352 @@
+{
+  "parameters": {
+    "chain_id": 11155111,
+    "contract": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
+    "from_block": 12220000,
+    "to_block": 12224999,
+    "abi_file": "abi/weth9.events.json",
+    "token_decimals": 18
+  },
+  "totals": {
+    "logs": 3588,
+    "unknown_topic0": 0,
+    "transactions": 2551,
+    "blocks_in_range": 5000,
+    "blocks_with_logs": 2028,
+    "unique_addresses": 435,
+    "addresses_with_one_log": 170,
+    "logs_with_top5_addresses": 1814,
+    "logs_with_top5_addresses_percent": 50.6
+  },
+  "first_log": {
+    "block": 12220015,
+    "log_index": 121,
+    "timestamp_utc": "2026-11-27T00:41:48Z",
+    "tx_hash": "0x09d536bcfa8b718ec9921e2acad75960751864cd3c6ad0006b5b8c97bf791055"
+  },
+  "last_log": {
+    "block": 12224998,
+    "log_index": 54,
+    "timestamp_utc": "2026-11-27T18:29:36Z",
+    "tx_hash": "0x09f86f00046356af4387bb51730e58126ceda7f7cdf2f10467c1750997575918"
+  },
+  "events": [
+    {
+      "event": "Transfer",
+      "logs": 2254,
+      "share_percent": 62.8,
+      "amount_raw_sum": "91694321953907675754",
+      "amount_sum": "91.694321953907675754",
+      "amount_median": "0.002216887162106205",
+      "amount_max": "19.432190268162950991",
+      "zero_amounts": 0,
+      "max_uint256_amounts": 0
+    },
+    {
+      "event": "Deposit",
+      "logs": 979,
+      "share_percent": 27.3,
+      "amount_raw_sum": "45880574767499220322",
+      "amount_sum": "45.880574767499220322",
+      "amount_median": "0.00009849",
+      "amount_max": "23.422260990483080593",
+      "zero_amounts": 0,
+      "max_uint256_amounts": 0
+    },
+    {
+      "event": "Approval",
+      "logs": 202,
+      "share_percent": 5.6,
+      "amount_raw_sum": "3242178498644853471859987580243261419891559570637935793104843511827328652772174",
+      "amount_sum": "3242178498644853471859987580243261419891559570637935793104843.511827328652772174",
+      "amount_median": "0.001109719060280968",
+      "amount_max": "115792089237316195423570985008687907853269984665640564039457.584007913129639935",
+      "zero_amounts": 26,
+      "max_uint256_amounts": 28
+    },
+    {
+      "event": "Withdrawal",
+      "logs": 153,
+      "share_percent": 4.3,
+      "amount_raw_sum": "12341246939807266057",
+      "amount_sum": "12.341246939807266057",
+      "amount_median": "0.001438433780275094",
+      "amount_max": "1.931949367155717718",
+      "zero_amounts": 0,
+      "max_uint256_amounts": 0
+    }
+  ],
+  "top_addresses": [
+    {
+      "address": "0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E",
+      "logs": 888,
+      "share_percent": 24.7,
+      "roles": {
+        "Transfer": {
+          "from": 394,
+          "to": 23
+        },
+        "Deposit": {
+          "to": 393
+        },
+        "Approval": {
+          "to": 56
+        },
+        "Withdrawal": {
+          "from": 22
+        }
+      }
+    },
+    {
+      "address": "0x24a8bD32ee1bCfc6302407Bf46c5DF15DbD9a412",
+      "logs": 496,
+      "share_percent": 13.8,
+      "roles": {
+        "Transfer": {
+          "from": 254,
+          "to": 242
+        }
+      }
+    },
+    {
+      "address": "0xC9970147ebF1C6e2cB3369BBf413F740ce474457",
+      "logs": 496,
+      "share_percent": 13.8,
+      "roles": {
+        "Transfer": {
+          "from": 242,
+          "to": 254
+        }
+      }
+    },
+    {
+      "address": "0x2020a21b3cfCBf076516b5499A34734c71f71598",
+      "logs": 371,
+      "share_percent": 10.3,
+      "roles": {
+        "Transfer": {
+          "from": 193,
+          "to": 178
+        }
+      }
+    },
+    {
+      "address": "0x0A9d310d6f39b9f17fd8337f898C7fF77efa6a62",
+      "logs": 335,
+      "share_percent": 9.3,
+      "roles": {
+        "Transfer": {
+          "from": 160,
+          "to": 175
+        }
+      }
+    },
+    {
+      "address": "0xeE567Fe1712Faf6149d80dA1E6934E354124CfE3",
+      "logs": 234,
+      "share_percent": 6.5,
+      "roles": {
+        "Transfer": {
+          "from": 89,
+          "to": 28
+        },
+        "Deposit": {
+          "to": 89
+        },
+        "Withdrawal": {
+          "from": 28
+        }
+      }
+    },
+    {
+      "address": "0x3289680dD4d6C10bb19b899729cda5eEF58AEfF1",
+      "logs": 174,
+      "share_percent": 4.8,
+      "roles": {
+        "Transfer": {
+          "from": 66,
+          "to": 108
+        }
+      }
+    },
+    {
+      "address": "0x4D2EfE2b53379761EDAa59Fe2ccd8f2E46943Af9",
+      "logs": 138,
+      "share_percent": 3.8,
+      "roles": {
+        "Transfer": {
+          "to": 18
+        },
+        "Deposit": {
+          "to": 120
+        }
+      }
+    },
+    {
+      "address": "0x6Ce0896eAE6D4BD668fDe41BB784548fb8F59b50",
+      "logs": 126,
+      "share_percent": 3.5,
+      "roles": {
+        "Transfer": {
+          "from": 29,
+          "to": 97
+        }
+      }
+    },
+    {
+      "address": "0x66E741b5E4D10fF2835163c1cdF1A9Ff1F226885",
+      "logs": 118,
+      "share_percent": 3.3,
+      "roles": {
+        "Transfer": {
+          "from": 59,
+          "to": 59
+        }
+      }
+    }
+  ],
+  "top_pairs": [
+    {
+      "event": "Transfer",
+      "from": "0x24a8bD32ee1bCfc6302407Bf46c5DF15DbD9a412",
+      "to": "0xC9970147ebF1C6e2cB3369BBf413F740ce474457",
+      "logs": 254
+    },
+    {
+      "event": "Transfer",
+      "from": "0xC9970147ebF1C6e2cB3369BBf413F740ce474457",
+      "to": "0x24a8bD32ee1bCfc6302407Bf46c5DF15DbD9a412",
+      "logs": 183
+    },
+    {
+      "event": "Transfer",
+      "from": "0x2020a21b3cfCBf076516b5499A34734c71f71598",
+      "to": "0x0A9d310d6f39b9f17fd8337f898C7fF77efa6a62",
+      "logs": 175
+    },
+    {
+      "event": "Transfer",
+      "from": "0x0A9d310d6f39b9f17fd8337f898C7fF77efa6a62",
+      "to": "0x2020a21b3cfCBf076516b5499A34734c71f71598",
+      "logs": 160
+    },
+    {
+      "event": "Transfer",
+      "from": "0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E",
+      "to": "0x3289680dD4d6C10bb19b899729cda5eEF58AEfF1",
+      "logs": 97
+    }
+  ],
+  "transactions_by_log_count": [
+    {
+      "logs": 1,
+      "transactions": 1783
+    },
+    {
+      "logs": 2,
+      "transactions": 632
+    },
+    {
+      "logs": 3,
+      "transactions": 55
+    },
+    {
+      "logs": 4,
+      "transactions": 62
+    },
+    {
+      "logs": 5,
+      "transactions": 8
+    },
+    {
+      "logs": 6,
+      "transactions": 3
+    },
+    {
+      "logs": 8,
+      "transactions": 6
+    },
+    {
+      "logs": 11,
+      "transactions": 2
+    }
+  ],
+  "logs_by_hour_utc": [
+    {
+      "hour": "2026-11-27T00",
+      "logs": 17
+    },
+    {
+      "hour": "2026-11-27T01",
+      "logs": 251
+    },
+    {
+      "hour": "2026-11-27T02",
+      "logs": 226
+    },
+    {
+      "hour": "2026-11-27T03",
+      "logs": 176
+    },
+    {
+      "hour": "2026-11-27T04",
+      "logs": 140
+    },
+    {
+      "hour": "2026-11-27T05",
+      "logs": 153
+    },
+    {
+      "hour": "2026-11-27T06",
+      "logs": 230
+    },
+    {
+      "hour": "2026-11-27T07",
+      "logs": 202
+    },
+    {
+      "hour": "2026-11-27T08",
+      "logs": 171
+    },
+    {
+      "hour": "2026-11-27T09",
+      "logs": 196
+    },
+    {
+      "hour": "2026-11-27T10",
+      "logs": 261
+    },
+    {
+      "hour": "2026-11-27T11",
+      "logs": 241
+    },
+    {
+      "hour": "2026-11-27T12",
+      "logs": 212
+    },
+    {
+      "hour": "2026-11-27T13",
+      "logs": 186
+    },
+    {
+      "hour": "2026-11-27T14",
+      "logs": 222
+    },
+    {
+      "hour": "2026-11-27T15",
+      "logs": 237
+    },
+    {
+      "hour": "2026-11-27T16",
+      "logs": 151
+    },
+    {
+      "hour": "2026-11-27T17",
+      "logs": 155
+    },
+    {
+      "hour": "2026-11-27T18",
+      "logs": 161
+    }
+  ]
+}
