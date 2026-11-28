@@ -22,7 +22,9 @@ from datetime import datetime, timezone
 
 from decode import ROOT, column_by_parameter, load_config, load_events, write_text
 
-TEMPLATE = ROOT / "scripts" / "report_template.html"
+# The page is written as four files and assembled into one: markup, styles and two scripts.
+DASHBOARD = ROOT / "scripts" / "dashboard"
+PARTS = {"style": "style.css", "core_js": "core.js", "app_js": "app.js"}
 SANS = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 MONO = "ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace"
 PALETTE = ("#fbbf24", "#60a5fa", "#34d399", "#f87171", "#c084fc", "#22d3ee")
@@ -285,11 +287,11 @@ def render(template, values):
     """Replaces every {{name}} of the template; a missing or an unknown placeholder is an error."""
     unknown = set(re.findall(r"\{\{([a-z_]+)\}\}", template)) - set(values)
     if unknown:
-        raise ValueError(f"{TEMPLATE.name} has placeholders without a value: {sorted(unknown)}")
+        raise ValueError(f"the page template has placeholders without a value: {sorted(unknown)}")
     for name, value in values.items():
         placeholder = "{{" + name + "}}"
         if placeholder not in template:
-            raise ValueError(f"placeholder {placeholder} is not in {TEMPLATE.name}")
+            raise ValueError(f"placeholder {placeholder} is not in the page template")
         template = template.replace(placeholder, value)
     return template
 
@@ -314,11 +316,12 @@ def build(config):
         "flows": chart_flows(rows, summary, kinds, flow_event(events, summary)),
     }
     data = json.dumps(page_data(summary, rows, verification, events), separators=(",", ":"))
-    values = {f"chart_{name}": chart for name, chart in charts.items()}
+    values = {name: (DASHBOARD / file).read_text(encoding="utf-8") for name, file in PARTS.items()}
+    values.update({f"chart_{name}": chart for name, chart in charts.items()})
     values["dataset"] = dataset_id(summary)
     values["data_json"] = data.replace("<", r"\u003c")
     files = {f"img/{name}.svg": chart for name, chart in charts.items()}
-    files["index.html"] = render(TEMPLATE.read_text(encoding="utf-8"), values)
+    files["index.html"] = render((DASHBOARD / "page.html").read_text(encoding="utf-8"), values)
     return files, summary, verification
 
 

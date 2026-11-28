@@ -35,8 +35,9 @@ class HelpersTest(unittest.TestCase):
             report.render("{{one}}", {"one": "1", "two": "2"})
 
     def test_template_has_exactly_the_placeholders_the_builder_fills(self):
-        template = report.TEMPLATE.read_text(encoding="utf-8")
+        template = (report.DASHBOARD / "page.html").read_text(encoding="utf-8")
         names = {"chart_events", "chart_hours", "chart_top_addresses", "chart_flows", "dataset", "data_json"}
+        names.update(report.PARTS)
         report.render(template, {name: "" for name in names})
 
 
